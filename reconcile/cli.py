@@ -26,6 +26,12 @@ MES = "2018-03"
 OPCAO_MES = typer.Option(MES, help="Mês no formato AAAA-MM.")
 
 
+def _cenario_se_comportou(nome: str, falhas: list) -> bool:
+    if nome == "controle":
+        return not falhas
+    return bool(falhas)
+
+
 def _feito(o_que: str, onde) -> None:
     console.print(f"[green]{o_que} em {onde}[/]")
 
@@ -95,7 +101,7 @@ def cmd_quebrar(ctx: typer.Context) -> None:
         c.db_path, c.docs_dir / "o_dia_que_mexeram_na_origem.md", origem
     )
     for cenario, falhas in resultados:
-        cor = "green" if (cenario["nome"] == "controle") == (not falhas) else "red"
+        cor = "green" if _cenario_se_comportou(cenario["nome"], falhas) else "red"
         console.print(f"[{cor}]{cenario['nome']}: {len(falhas)} teste(s) falharam[/]")
     _feito("Relatório", saida)
 

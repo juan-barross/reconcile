@@ -3,13 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from reconcile import amostra
+from reconcile import amostra, base
 from reconcile.auditoria import CHECAGENS, auditar, rodar
 from reconcile.caminhos import FONTES
 
 
 def test_auditoria_acha_cada_anomalia_plantada(db_amostra):
-    resultados = {c["nome"]: n for c, n in rodar(db_amostra)}
+    with base.ler(db_amostra) as con:
+        resultados = {c["nome"]: n for c, n in rodar(con)}
     for nome, esperado in amostra.PLANTADAS.items():
         assert resultados[nome] == esperado, nome
 

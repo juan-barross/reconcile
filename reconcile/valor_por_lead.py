@@ -7,8 +7,11 @@ import numpy as np
 from reconcile import base
 
 JANELA = 180
-B = 2000
+PONTOS_ATIVACAO = (30, 90, JANELA)
+SIMULACOES = 2000
 SEMENTE = 42
+
+TemposPorCanal = dict[str, tuple[np.ndarray, np.ndarray]]
 
 
 @dataclass(frozen=True)
@@ -76,15 +79,15 @@ def encolher_medias(amostras: list[np.ndarray]) -> np.ndarray:
     return np.array([encolhida(a) for a in amostras])
 
 
-def estimar(canais: list[Canal], b: int = B, semente: int = SEMENTE) -> list[Estimativa]:
-    rng = np.random.default_rng(semente)
+def estimar(canais: list[Canal], simulacoes: int = SIMULACOES) -> list[Estimativa]:
+    rng = np.random.default_rng(SEMENTE)
     n = np.array([c.leads for c in canais], dtype=float)
     x = np.array([c.contratos for c in canais], dtype=float)
     amostras = [c.receitas_180d for c in canais]
     conversao, media = encolher_proporcoes(x, n), encolher_medias(amostras)
 
-    conversoes, valores = np.empty((b, len(canais))), np.empty((b, len(canais)))
-    for i in range(b):
+    conversoes, valores = np.empty((simulacoes, len(canais))), np.empty((simulacoes, len(canais)))
+    for i in range(simulacoes):
         conversoes[i] = encolher_proporcoes(rng.binomial(n.astype(int), x / n).astype(float), n)
         reamostra = [rng.choice(a, size=len(a)) if len(a) else a for a in amostras]
         valores[i] = conversoes[i] * encolher_medias(reamostra)
@@ -122,7 +125,7 @@ def kaplan_meier(tempos: np.ndarray, eventos: np.ndarray, pontos: tuple[int, ...
     return {p: float(1 - sobrevivencia[i]) for p, i in zip(pontos, posicao, strict=True)}
 
 
-def tempos_de_ativacao(con: duckdb.DuckDBPyConnection) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+def tempos_de_ativacao(con: duckdb.DuckDBPyConnection) -> TemposPorCanal:
     grupos = defaultdict(list)
     for canal, vendeu, dias in base.linhas(con, "ativacao"):
         for grupo in (canal, "todos"):
@@ -130,9 +133,13 @@ def tempos_de_ativacao(con: duckdb.DuckDBPyConnection) -> dict[str, tuple[np.nda
     return {g: tuple(map(np.array, zip(*obs, strict=True))) for g, obs in grupos.items()}
 
 
-def ativacao(con: duckdb.DuckDBPyConnection, pontos=(30, 90, JANELA)) -> list[Ativacao]:
-    grupos = sorted(tempos_de_ativacao(con).items(), key=lambda kv: -len(kv[1][0]))
+def ativacao(tempos: TemposPorCanal) -> list[Ativacao]:
+    grupos = sorted(tempos.items(), key=lambda kv: -len(kv[1][0]))
     return [
-        Ativacao(canal, len(dias), kaplan_meier(dias.astype(float), vendeu.astype(bool), pontos))
+        Ativacao(
+            canal,
+            len(dias),
+            kaplan_meier(dias.astype(float), vendeu.astype(bool), PONTOS_ATIVACAO),
+        )
         for canal, (dias, vendeu) in grupos
     ]

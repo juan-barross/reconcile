@@ -5,9 +5,10 @@ from reconcile import base
 from reconcile.agente import MODELO, perguntar
 from reconcile.caminhos import RAIZ
 from reconcile.pontes import camada_unica
+from reconcile.semantica import CATALOGO
 
 PERGUNTAS = RAIZ / "avaliacao" / "perguntas.jsonl"
-MESES = {
+MESES_AVALIADOS = {
     "2018-01": "janeiro",
     "2018-02": "fevereiro",
     "2018-03": "março",
@@ -15,16 +16,7 @@ MESES = {
     "2018-05": "maio",
     "2018-06": "junho",
 }
-ENUNCIADOS = {
-    "leads": "Quantos leads chegaram em {mes}?",
-    "lojistas_contratados": "Quantos lojistas a Olist conquistou em {mes}?",
-    "lojistas_ativados": "Quantos lojistas começaram a vender em {mes}?",
-    "pedidos_validos": "Quantos pedidos a Olist teve em {mes}?",
-    "clientes_novos": "Quantos clientes novos a Olist teve em {mes}?",
-    "receita_bruta": "Qual foi a receita de vendas em {mes}?",
-    "receita_paga": "Quanto a Olist recebeu em pagamentos em {mes}?",
-    "ticket_medio": "Qual foi o ticket médio em {mes}?",
-}
+ENUNCIADOS = {metrica["nome"]: metrica["enunciado"] for metrica in CATALOGO}
 PRECO_POR_MILHAO = {
     "claude-opus-5-5": (4.0, 20.0),
     "claude-sonnet-5-5": (2.0, 10.0),
@@ -37,7 +29,7 @@ CABECALHO = ["versão", "acesso", "consistentes", "tokens (entrada / saída)", "
 
 def gerar_perguntas(db_path: Path, saida: Path = PERGUNTAS) -> Path:
     with base.ler(db_path) as con:
-        oficial = {mes: camada_unica(con, mes) for mes in MESES}
+        oficial = {mes: camada_unica(con, mes) for mes in MESES_AVALIADOS}
     perguntas = [
         {
             "pergunta": texto.format(mes=f"{nome} de 2018"),
@@ -45,7 +37,7 @@ def gerar_perguntas(db_path: Path, saida: Path = PERGUNTAS) -> Path:
             "mes": mes,
             "esperado": round(oficial[mes][metrica], 2),
         }
-        for mes, nome in MESES.items()
+        for mes, nome in MESES_AVALIADOS.items()
         for metrica, texto in ENUNCIADOS.items()
     ]
     saida.parent.mkdir(parents=True, exist_ok=True)

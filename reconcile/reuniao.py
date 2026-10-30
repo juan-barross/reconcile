@@ -18,26 +18,21 @@ def _ponte_receita(p: dict) -> str:
     return base.tabela(["", "R$"], corpo)
 
 
-def gerar(db_path: Path, saida: Path, mes: str) -> Path:
-    with base.ler(db_path) as con:
-        r = pontes.respostas(con)
-        loj, lm = pontes.ponte_lojistas(con), pontes.ponte_lojistas_mes(con, mes)
-        cli, rec, rec_mes = (
-            pontes.ponte_clientes(con),
-            pontes.ponte_receita(con),
-            pontes.ponte_receita(con, mes),
-        )
-        oficial = pontes.camada_unica(con, mes)
-    m = base.mes_extenso(mes)
+def _resposta(r: dict, mes: str, area: str, pergunta: str, fmt=n) -> str:
+    return fmt(pontes.total(r, area, pergunta, mes))
 
-    def resposta(area: str, pergunta: str, fmt=n) -> str:
-        return fmt(pontes.total(r, area, pergunta, mes))
 
-    pauta = [
-        [p, *(resposta(a, p, fmt) for a in pontes.AREAS)]
-        for p, fmt in [("lojistas conquistados", n), ("clientes novos", n), ("receita", reais)]
+def _pauta(r: dict, mes: str) -> str:
+    perguntas = [("lojistas conquistados", n), ("clientes novos", n), ("receita", reais)]
+    corpo = [
+        [pergunta, *(_resposta(r, mes, area, pergunta, fmt) for area in pontes.AREAS)]
+        for pergunta, fmt in perguntas
     ]
-    lojistas_mes = [
+    return base.tabela(["pergunta", "marketing", "vendas", "financeiro", "operação"], corpo)
+
+
+def _lojistas_mes(lm: dict, m: str) -> str:
+    corpo = [
         ["**marketing** (mês do primeiro contato)", f"**{n(lm['marketing'])}**"],
         [f"contato em {m}, contrato fechado em outro mês", f"− {n(lm['contato_fechou_em_outro'])}"],
         [f"contrato fechado em {m}, contato em outro mês", f"+ {n(lm['fechou_contato_em_outro'])}"],
@@ -47,7 +42,11 @@ def gerar(db_path: Path, saida: Path, mes: str) -> Path:
         [f"fechou antes e fez a primeira venda em {m}", f"+ {n(lm['fechou_antes_vendeu_no_mes'])}"],
         ["**operação** (mês da primeira venda)", f"**{n(lm['operacao'])}**"],
     ]
-    lojistas_base = [
+    return base.tabela(["", "lojistas"], corpo)
+
+
+def _lojistas_base(loj: dict) -> str:
+    corpo = [
         [
             "primeiro contato e fechamento em meses diferentes",
             f"{n(loj['fora_do_mes'])} de {n(loj['contratos'])} "
@@ -65,7 +64,21 @@ def gerar(db_path: Path, saida: Path, mes: str) -> Path:
             "operação não tinha como contar",
         ],
     ]
-    regras = [
+    return base.tabela(["causa", "lojistas", "quem é afetado"], corpo, "lrl")
+
+
+def _clientes(cli: dict) -> str:
+    corpo = [
+        [
+            "pedidos de quem já tinha comprado antes, contados como cliente novo",
+            n(cli["contados_a_mais"]),
+        ]
+    ]
+    return base.tabela(["causa", "clientes"], corpo)
+
+
+def _camada_unica(oficial: dict, m: str) -> str:
+    corpo = [
         ("lojistas contratados", n(oficial["lojistas_contratados"]), "data do contrato"),
         (
             "lojistas ativados",
@@ -90,35 +103,41 @@ def gerar(db_path: Path, saida: Path, mes: str) -> Path:
         ),
         ("ticket médio", reais(oficial["ticket_medio"]), "receita bruta ÷ pedidos válidos"),
     ]
+    return base.tabela(["métrica", m, "regra (ver contrato)"], corpo, "lrl")
+
+
+def gerar(db_path: Path, saida: Path, mes: str) -> Path:
+    with base.ler(db_path) as con:
+        r = pontes.respostas(con)
+        loj, lm = pontes.ponte_lojistas(con), pontes.ponte_lojistas_mes(con, mes)
+        cli, rec, rec_mes = (
+            pontes.ponte_clientes(con),
+            pontes.ponte_receita(con),
+            pontes.ponte_receita(con, mes),
+        )
+        oficial = pontes.camada_unica(con, mes)
+    m = base.mes_extenso(mes)
     return base.escrever(
         saida,
         "a_reuniao",
         m=m,
-        pauta=base.tabela(["pergunta", "marketing", "vendas", "financeiro", "operação"], pauta),
-        loj_marketing=resposta("marketing", "lojistas conquistados"),
-        loj_vendas=resposta("vendas", "lojistas conquistados"),
-        loj_operacao=resposta("operacao", "lojistas conquistados"),
+        pauta=_pauta(r, mes),
+        loj_marketing=_resposta(r, mes, "marketing", "lojistas conquistados"),
+        loj_vendas=_resposta(r, mes, "vendas", "lojistas conquistados"),
+        loj_operacao=_resposta(r, mes, "operacao", "lojistas conquistados"),
         contratos=n(loj["contratos"]),
         venderam=n(loj["venderam"]),
-        lojistas_mes=base.tabela(["", "lojistas"], lojistas_mes),
-        lojistas_base=base.tabela(["causa", "lojistas", "quem é afetado"], lojistas_base, "lrl"),
+        lojistas_mes=_lojistas_mes(lm, m),
+        lojistas_base=_lojistas_base(loj),
         mediana=n(loj["mediana_dias"]),
         nunca_venderam=n(loj["nunca_venderam"]),
         customer_ids=n(cli["customer_ids"]),
         pessoas=n(cli["pessoas"]),
         contados_a_mais=n(cli["contados_a_mais"]),
         pessoas_que_voltaram=n(cli["pessoas_que_voltaram"]),
-        cli_marketing=resposta("marketing", "clientes novos"),
-        cli_operacao=resposta("operacao", "clientes novos"),
-        clientes=base.tabela(
-            ["causa", "clientes"],
-            [
-                [
-                    "pedidos de quem já tinha comprado antes, contados como cliente novo",
-                    n(cli["contados_a_mais"]),
-                ]
-            ],
-        ),
+        cli_marketing=_resposta(r, mes, "marketing", "clientes novos"),
+        cli_operacao=_resposta(r, mes, "operacao", "clientes novos"),
+        clientes=_clientes(cli),
         receita=_ponte_receita(rec),
         pago_sem_item=reais(rec["pago_sem_item"]),
         pago_a_mais=reais(rec["pago_a_mais"]),
@@ -127,5 +146,5 @@ def gerar(db_path: Path, saida: Path, mes: str) -> Path:
         cancelados_vendas=reais(rec["cancelados_vendas"]),
         cancelados_financeiro=reais(rec["cancelados_financeiro"]),
         receita_mes=_ponte_receita(rec_mes),
-        camada_unica=base.tabela(["métrica", m, "regra (ver contrato)"], regras, "lrl"),
+        camada_unica=_camada_unica(oficial, m),
     )

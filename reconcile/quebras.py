@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -22,6 +23,15 @@ def _preparar(cenario: dict, db: Path, projeto: Path) -> None:
         arquivo.write_text(texto.replace(troca["antes"], troca["depois"]), encoding="utf-8")
 
 
+def _resultados_do_build(processo: subprocess.CompletedProcess, alvo: Path) -> list[dict]:
+    if not (alvo / "run_results.json").exists():
+        raise RuntimeError(
+            "dbt build não gerou run_results.json:\n"
+            f"{processo.stdout[-2000:]}\n{processo.stderr[-2000:]}"
+        )
+    return projeto_dbt.resultados(alvo)
+
+
 def rodar(cenario: dict, db_origem: Path) -> list[tuple[str, int]]:
     projeto_dbt.instalar_pacotes()
     with tempfile.TemporaryDirectory() as pasta:
@@ -33,8 +43,8 @@ def rodar(cenario: dict, db_origem: Path) -> list[tuple[str, int]]:
         )
         _preparar(cenario, db, projeto)
         args = ["build", "--target-path", str(alvo), "--quiet"]
-        projeto_dbt.dbt(db, *args, projeto=projeto, silencioso=True)
-        resultados = projeto_dbt.resultados(alvo)
+        processo = projeto_dbt.dbt(db, *args, projeto=projeto, silencioso=True)
+        resultados = _resultados_do_build(processo, alvo)
     falhas = [r for r in resultados if r["status"] in ("fail", "error")]
     return sorted((r["unique_id"].split(".")[2], int(r.get("failures") or 0)) for r in falhas)
 

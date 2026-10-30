@@ -1,0 +1,24 @@
+- nome: leads
+  definicao: leads qualificados pela data do primeiro contato
+  enunciado: Quantos leads chegaram em {mes}?
+- nome: lojistas_contratados
+  definicao: lojistas que assinaram contrato, pela data do contrato
+  enunciado: Quantos lojistas a Olist conquistou em {mes}?
+- nome: lojistas_ativados
+  definicao: lojistas contratados que fizeram a primeira venda válida no mês
+  enunciado: Quantos lojistas começaram a vender em {mes}?
+- nome: pedidos_validos
+  definicao: pedidos não cancelados, não indisponíveis e com item, pela data da compra
+  enunciado: Quantos pedidos a Olist teve em {mes}?
+- nome: clientes_novos
+  definicao: pessoas (customer_unique_id) com a primeira compra válida no mês
+  enunciado: Quantos clientes novos a Olist teve em {mes}?
+- nome: receita_bruta
+  definicao: itens + frete de pedidos válidos, pela data da compra, em reais
+  enunciado: Qual foi a receita de vendas em {mes}?
+- nome: receita_paga
+  definicao: pagamentos de pedidos válidos, pela data de aprovação, em reais
+  enunciado: Quanto a Olist recebeu em pagamentos em {mes}?
+- nome: ticket_medio
+  definicao: receita bruta dividida por pedidos válidos, em reais
+  enunciado: Qual foi o ticket médio em {mes}?

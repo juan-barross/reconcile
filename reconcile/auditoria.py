@@ -1,6 +1,8 @@
 from datetime import date
 from pathlib import Path
 
+import duckdb
+
 from reconcile import base
 
 CHECAGENS = base.dados("auditoria")
@@ -10,17 +12,15 @@ ULTIMA_CARGA = (
 )
 
 
-def rodar(db_path: Path) -> list[tuple[dict, int]]:
-    with base.ler(db_path) as con:
-        return [(c, con.execute(c["sql"]).fetchone()[0]) for c in CHECAGENS]
+def rodar(con: duckdb.DuckDBPyConnection) -> list[tuple[dict, int]]:
+    return [(c, con.execute(c["sql"]).fetchone()[0]) for c in CHECAGENS]
 
 
 def auditar(db_path: Path, saida: Path) -> Path:
     with base.ler(db_path) as con:
         cargas = con.execute(ULTIMA_CARGA).fetchall()
-    checagens = [
-        [c["categoria"], c["nome"], base.numero(v), c["leitura"]] for c, v in rodar(db_path)
-    ]
+        resultados = rodar(con)
+    checagens = [[c["categoria"], c["nome"], base.numero(v), c["leitura"]] for c, v in resultados]
     return base.escrever(
         saida,
         "auditoria",

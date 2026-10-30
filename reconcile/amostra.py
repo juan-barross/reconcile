@@ -54,6 +54,21 @@ PEDIDOS_CANCELADOS_COM_ITENS = (27, 28)
 PEDIDOS_SEM_ITENS = {29: "unavailable", 30: "canceled"}
 CLIENTES_QUE_VOLTAM = range(21, 25)
 
+ORIGENS_DOS_LEADS = [
+    "organic_search",
+    "paid_search",
+    "social",
+    "organic_search",
+    "email",
+    "paid_search",
+    "",
+    "unknown",
+    "referral",
+    "direct_traffic",
+]
+PERFIL_DO_LOJISTA = ["health_beauty", "online_medium", "cat", "", "", "", "reseller", "", "0.0"]
+CONTRATOS_FECHADOS = [(1, "s1", 10), (2, "s2", 12), (3, "s5", 30), (4, "s6", 40)]
+
 FMT = "%Y-%m-%d %H:%M:%S"
 
 
@@ -80,18 +95,15 @@ def _catalogo(t: dict) -> None:
 
 
 def _funil(t: dict) -> None:
-    origens = "organic_search paid_search social organic_search email paid_search - unknown "
-    origens += "referral direct_traffic"
-    for i, origem in enumerate(origens.split(), 1):
+    for i, origem in enumerate(ORIGENS_DOS_LEADS, 1):
         contato = (INICIO_FUNIL + timedelta(days=7 * i)).date().isoformat()
-        t["marketing_qualified_leads"].append(
-            [f"m{i:02d}", contato, f"lp{i % 3}", "" if origem == "-" else origem]
-        )
+        t["marketing_qualified_leads"].append([f"m{i:02d}", contato, f"lp{i % 3}", origem])
 
-    for n, seller, dias in [(1, "s1", 10), (2, "s2", 12), (3, "s5", 30), (4, "s6", 40)]:
+    for n, seller, dias in CONTRATOS_FECHADOS:
         fechado = INICIO_FUNIL + timedelta(days=7 * n + dias, hours=14)
-        linha = f"m{n:02d},{seller},sdr1,sr1,{_ts(fechado)},health_beauty,online_medium,cat"
-        t["closed_deals"].append((linha + ",,,,reseller,,0.0").split(","))
+        t["closed_deals"].append(
+            [f"m{n:02d}", seller, "sdr1", "sr1", _ts(fechado), *PERFIL_DO_LOJISTA]
+        )
 
 
 def _clientes(t: dict) -> None:

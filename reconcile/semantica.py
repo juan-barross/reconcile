@@ -3,18 +3,10 @@ import csv
 import tempfile
 from pathlib import Path
 
-from reconcile import projeto_dbt
+from reconcile import base, projeto_dbt
 
-METRICAS = (
-    "leads",
-    "lojistas_contratados",
-    "lojistas_ativados",
-    "pedidos_validos",
-    "clientes_novos",
-    "receita_bruta",
-    "receita_paga",
-    "ticket_medio",
-)
+CATALOGO = base.dados("metricas")
+METRICAS = tuple(metrica["nome"] for metrica in CATALOGO)
 
 
 def consultar(
@@ -38,9 +30,9 @@ def consultar(
             return list(csv.DictReader(f))
 
 
-def por_mes(db_path: Path, mes: str, metricas: tuple[str, ...] = METRICAS) -> dict[str, float]:
-    valores = dict.fromkeys(metricas, 0.0)
-    for linha in consultar(db_path, metricas, mes):
+def por_mes(db_path: Path, mes: str) -> dict[str, float]:
+    valores = dict.fromkeys(METRICAS, 0.0)
+    for linha in consultar(db_path, METRICAS, mes):
         if linha["metric_time__month"].startswith(mes):
-            valores.update({m: float(linha[m]) for m in metricas if linha.get(m)})
+            valores.update({m: float(linha[m]) for m in METRICAS if linha.get(m)})
     return valores

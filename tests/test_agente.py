@@ -62,3 +62,17 @@ def test_avaliacao_compara_as_versoes(db_amostra_staging, perguntas, tmp_path):
     assert avaliacao.acertos(resultados["B"]) == (48, 48)
     relatorio = avaliacao.para_markdown(resultados, "claude-opus-5-5", tmp_path / "agente.md")
     assert "48 de 48 (100%)" in relatorio.read_text(encoding="utf-8")
+
+
+class ClienteSemFim:
+    def __init__(self):
+        self.messages = self
+
+    def create(self, **_):
+        uso = Bloco(input_tokens=1, output_tokens=1)
+        return Bloco(stop_reason="tool_use", usage=uso, content=[])
+
+
+def test_agente_que_nao_conclui_levanta_erro(db_amostra_staging):
+    with pytest.raises(RuntimeError, match="não concluiu"):
+        agente.perguntar("Quantos leads?", "B", db_amostra_staging, ClienteSemFim())

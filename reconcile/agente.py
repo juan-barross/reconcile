@@ -6,7 +6,9 @@ from pathlib import Path
 
 import duckdb
 
+from reconcile import base
 from reconcile.pontes import camada_unica
+from reconcile.semantica import CATALOGO
 
 OPENROUTER = os.environ.get("OPENROUTER_API_KEY")
 MODELO = os.environ.get(
@@ -21,16 +23,7 @@ SISTEMA = (
     "sem separador de milhar e com ponto como separador decimal."
 )
 
-DEFINICOES = {
-    "leads": "leads qualificados pela data do primeiro contato",
-    "lojistas_contratados": "lojistas que assinaram contrato, pela data do contrato",
-    "lojistas_ativados": "lojistas contratados que fizeram a primeira venda válida no mês",
-    "pedidos_validos": "pedidos não cancelados, não indisponíveis e com item, pela data da compra",
-    "clientes_novos": "pessoas (customer_unique_id) com a primeira compra válida no mês",
-    "receita_bruta": "itens + frete de pedidos válidos, pela data da compra, em reais",
-    "receita_paga": "pagamentos de pedidos válidos, pela data de aprovação, em reais",
-    "ticket_medio": "receita bruta dividida por pedidos válidos, em reais",
-}
+DEFINICOES = {metrica["nome"]: metrica["definicao"] for metrica in CATALOGO}
 
 FERRAMENTAS = {
     "A": {
@@ -85,7 +78,7 @@ def _sql(con: duckdb.DuckDBPyConnection, consulta: str) -> str:
 
 
 def executar(versao: str, entrada: dict, db_path: Path) -> str:
-    with duckdb.connect(str(db_path), read_only=True) as con:
+    with base.ler(db_path) as con:
         try:
             if versao == "A":
                 return _sql(con, entrada["consulta"])
@@ -130,4 +123,4 @@ def perguntar(pergunta: str, versao: str, db_path: Path, cliente=None) -> Respos
             if b.type == "tool_use"
         ]
         mensagens.append({"role": "user", "content": resultados})
-    return Resposta("", None, entrada, saida)
+    raise RuntimeError(f"o agente não concluiu em {MAX_VOLTAS} voltas: {pergunta}")

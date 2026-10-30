@@ -6,7 +6,20 @@ import yaml
 
 PACOTE = Path(__file__).parent
 TRACO = "—"
-MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
+ABREVIACOES_MES = [
+    "jan",
+    "fev",
+    "mar",
+    "abr",
+    "mai",
+    "jun",
+    "jul",
+    "ago",
+    "set",
+    "out",
+    "nov",
+    "dez",
+]
 
 
 def ler(db_path: Path) -> duckdb.DuckDBPyConnection:
@@ -74,4 +87,4 @@ def pct(fracao: float, casas: int = 1) -> str:
 
 def mes_extenso(mes: str) -> str:
     ano, m = mes.split("-")
-    return f"{MESES[int(m) - 1]}/{ano}"
+    return f"{ABREVIACOES_MES[int(m) - 1]}/{ano}"

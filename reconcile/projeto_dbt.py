@@ -16,7 +16,7 @@ _MF = [sys.executable, "-c", "from dbt_metricflow.cli.main import cli; cli()"]
 def _ambiente(db_path: Path) -> dict[str, str]:
     return {
         **os.environ,
-        "RECONCILE_DB_PATH": str(Path(db_path).resolve()),
+        "RECONCILE_DB_PATH": str(db_path.resolve()),
         "DBT_PROFILES_DIR": str(DBT_DIR),
         "PYTHONUTF8": "1",
     }
@@ -39,6 +39,9 @@ def dbt(
         [*_DBT, *args, *_projeto(projeto)],
         env=_ambiente(db_path),
         capture_output=silencioso,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
         stdin=subprocess.DEVNULL,
         timeout=TEMPO_MAXIMO,
     )

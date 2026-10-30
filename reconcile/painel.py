@@ -2,7 +2,7 @@ from pathlib import Path
 
 from reconcile import base, graficos, pontes
 
-MESES = [f"2018-{m:02d}" for m in range(1, 9)]
+MESES_DO_PAINEL = [f"2018-{m:02d}" for m in range(1, 9)]
 COLUNAS = {
     "lojistas_contratados": ("contratados", base.numero),
     "lojistas_ativados": ("ativados", base.numero),
@@ -19,16 +19,16 @@ LOJISTAS = {"marketing": "marketing", "vendas": "vendas", "operação": "operaca
 def gerar(db_path: Path, pasta: Path) -> Path:
     with base.ler(db_path) as con:
         r = pontes.respostas(con)
-        oficial = {m: pontes.camada_unica(con, m) for m in MESES}
+        oficial = {m: pontes.camada_unica(con, m) for m in MESES_DO_PAINEL}
 
     def serie(area: str, pergunta: str) -> dict[str, float]:
-        return {m: r[(area, pergunta, m)] for m in MESES if (area, pergunta, m) in r}
+        return {m: r[(area, pergunta, m)] for m in MESES_DO_PAINEL if (area, pergunta, m) in r}
 
     lojistas = {nome: serie(area, "lojistas conquistados") for nome, area in LOJISTAS.items()}
     receita = {
         "vendas": serie("vendas", "receita"),
         "financeiro": serie("financeiro", "receita"),
-        "oficial": {m: oficial[m]["receita_bruta"] for m in MESES},
+        "oficial": {m: oficial[m]["receita_bruta"] for m in MESES_DO_PAINEL},
     }
     graficos.linhas_por_mes(
         lojistas,
@@ -46,7 +46,7 @@ def gerar(db_path: Path, pasta: Path) -> Path:
     )
     corpo = [
         [base.mes_extenso(m), *(fmt(oficial[m][k]) for k, (_, fmt) in COLUNAS.items())]
-        for m in MESES
+        for m in MESES_DO_PAINEL
     ]
     cabecalho = ["mês", *(nome for nome, _ in COLUNAS.values())]
     return base.escrever(pasta / "painel.md", "painel", tabela=base.tabela(cabecalho, corpo))

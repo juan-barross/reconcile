@@ -56,7 +56,7 @@ def test_estimar_e_reprodutivel_e_o_intervalo_contem_a_estimativa():
         Canal("b", 400, 20, rng.exponential(1500, size=8)),
         Canal("c", 50, 2, np.array([])),
     ]
-    um, dois = estimar(canais, b=300), estimar(canais, b=300)
+    um, dois = estimar(canais, simulacoes=300), estimar(canais, simulacoes=300)
     assert [e.valor_ic for e in um] == [e.valor_ic for e in dois]
     for e in um:
         assert e.valor_ic[0] <= e.valor <= e.valor_ic[1]
