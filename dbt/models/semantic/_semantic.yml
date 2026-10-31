@@ -44,8 +44,8 @@ semantic_models:
         agg_time_dimension: receita_paga_em
       - name: pedidos_validos
         description: Pedidos válidos, pela data da compra.
-        agg: sum
-        expr: "case when eh_valido then 1 else 0 end"
+        agg: sum_boolean
+        expr: eh_valido
 
   - name: clientes
     description: Pessoas (dim_clientes), pela primeira compra válida.
@@ -65,8 +65,8 @@ semantic_models:
     measures:
       - name: clientes_novos
         description: Pessoas cuja primeira compra válida cai no período.
-        agg: sum
-        expr: "case when eh_cliente then 1 else 0 end"
+        agg: sum_boolean
+        expr: eh_cliente
 
   - name: leads
     description: Leads qualificados (dim_leads), pelo primeiro contato.
@@ -119,8 +119,8 @@ semantic_models:
         expr: "1"
       - name: lojistas_ativados
         description: Contratados com pedido válido, pela data da primeira venda.
-        agg: sum
-        expr: "case when foi_ativado then 1 else 0 end"
+        agg: sum_boolean
+        expr: foi_ativado
         agg_time_dimension: primeira_venda_em
 
 metrics:

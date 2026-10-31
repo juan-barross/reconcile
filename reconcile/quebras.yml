@@ -2,14 +2,20 @@
   o_que_mudou: Nada. Sem mudança, nenhum teste pode falhar.
 - nome: pagamento duplicado na origem
   o_que_mudou: O sistema de pagamentos reenviou cerca de 5% dos pagamentos.
+  esperado:
+  - dbt_utils_unique_combination_of_columns_stg_olist__order_payments_order_id__payment_sequential
   sql_raw:
   - insert into raw.order_payments select * from raw.order_payments where hash(order_id) % 20 = 0
 - nome: cliente duplicado na origem
   o_que_mudou: O cadastro exportou de novo cerca de 2% dos clientes.
+  esperado:
+  - unique_stg_olist__customers_customer_id
   sql_raw:
   - insert into raw.customers select * from raw.customers where hash(customer_id) % 50 = 0
 - nome: cliente contado por customer_id
   o_que_mudou: A chave de cliente foi trocada para customer_id no intermediate.
+  esperado:
+  - clientes_contados_por_pessoa
   trocas:
   - arquivo: models/intermediate/int_pedidos__valores.sql
     antes: 'c.customer_unique_id,
@@ -20,12 +26,16 @@
       '
 - nome: cancelados de volta
   o_que_mudou: O filtro de status saiu da regra de pedido válido.
+  esperado:
+  - pedido_valido_segue_o_contrato
   trocas:
   - arquivo: models/intermediate/int_pedidos__valores.sql
-    antes: "o.order_status not in ('canceled', 'unavailable')\n        and "
-    depois: ''
+    antes: o.order_status not in ('canceled', 'unavailable')
+    depois: 'true'
 - nome: regra de data trocada
   o_que_mudou: A receita paga passou a ser datada pela compra, e não pela aprovação.
+  esperado:
+  - regra_de_data_da_receita_paga
   trocas:
   - arquivo: models/intermediate/int_pedidos__valores.sql
     antes: coalesce(o.approved_at, o.purchased_at) as receita_paga_em

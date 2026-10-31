@@ -3,6 +3,7 @@ import duckdb
 from reconcile import base
 from reconcile.caminhos import RAIZ
 
+TOLERANCIA_REAIS = 0.005
 AREAS = ("marketing", "vendas", "financeiro", "operacao")
 COMPONENTES_RECEITA = [
     ("pedidos sem data de aprovação", "sem_aprovacao", -1),
@@ -26,7 +27,19 @@ def total(r: Respostas, area: str, pergunta: str, mes: str | None = None) -> flo
     return sum(valores) if valores else None
 
 
+def tem_dados(con: duckdb.DuckDBPyConnection, mes: str) -> bool:
+    base.validar_mes(mes)
+    return base.linha(con, "mes_com_dados", mes=mes)["tem"]
+
+
+def exigir_mes_com_dados(con: duckdb.DuckDBPyConnection, mes: str) -> None:
+    if not tem_dados(con, mes):
+        raise ValueError(f"mês sem dados: {mes}")
+
+
 def ponte_receita(con: duckdb.DuckDBPyConnection, mes: str | None = None) -> dict:
+    if mes:
+        exigir_mes_com_dados(con, mes)
     p = base.linha(con, "ponte_receita", mes=mes)
     return p | {"efeito_data": p["financeiro"] - p["financeiro_pela_compra"]}
 
@@ -36,7 +49,7 @@ def componentes(p: dict) -> list[tuple[str, float]]:
 
 
 def fecha_receita(p: dict) -> bool:
-    return abs(p["vendas"] + sum(v for _, v in componentes(p)) - p["financeiro"]) < 0.005
+    return abs(p["vendas"] + sum(v for _, v in componentes(p)) - p["financeiro"]) < TOLERANCIA_REAIS
 
 
 def ponte_lojistas(con: duckdb.DuckDBPyConnection) -> dict:
@@ -44,6 +57,7 @@ def ponte_lojistas(con: duckdb.DuckDBPyConnection) -> dict:
 
 
 def ponte_lojistas_mes(con: duckdb.DuckDBPyConnection, mes: str) -> dict:
+    exigir_mes_com_dados(con, mes)
     return base.linha(con, "ponte_lojistas_mes", mes=mes)
 
 
@@ -63,4 +77,5 @@ def ponte_clientes(con: duckdb.DuckDBPyConnection) -> dict:
 
 
 def camada_unica(con: duckdb.DuckDBPyConnection, mes: str) -> dict:
+    exigir_mes_com_dados(con, mes)
     return base.linha(con, "camada_unica", mes=mes)

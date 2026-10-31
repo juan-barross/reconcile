@@ -10,8 +10,6 @@ select
     cast(max_parcelas as integer) as max_parcelas,
     cast(valor_itens_frete as decimal(18, 2)) as valor_itens_frete,
     cast(valor_pago as decimal(18, 2)) as valor_pago,
-    cast(case when eh_valido then valor_itens_frete else 0 end as decimal(18, 2))
-        as receita_bruta,
-    cast(case when eh_valido then valor_pago else 0 end as decimal(18, 2))
-        as receita_paga
+    cast(receita_bruta as decimal(18, 2)) as receita_bruta,
+    cast(receita_paga as decimal(18, 2)) as receita_paga
 from {{ ref('int_pedidos__valores') }}

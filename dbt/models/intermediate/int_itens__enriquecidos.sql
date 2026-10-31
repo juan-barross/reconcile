@@ -7,7 +7,8 @@ select
     pv.purchased_at,
     pv.eh_valido,
     i.price,
-    i.freight_value
+    i.freight_value,
+    case when pv.eh_valido then i.price + i.freight_value else 0 end as receita_bruta
 from {{ ref('stg_olist__order_items') }} as i
 inner join {{ ref('int_pedidos__valores') }} as pv
     on i.order_id = pv.order_id

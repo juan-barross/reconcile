@@ -4,7 +4,7 @@ Gerado por `reconcile reuniao` a partir das consultas em [`departamentos/`](../d
 
 Cada área da Olist respondeu às mesmas três perguntas com a consulta que faria sozinha. As consultas rodam e contam coisas reais. Discordam porque cada área escolheu uma chave, uma data e um filtro sem registrar a escolha.
 
-## A pauta: {m}
+## A pauta: {mes}
 
 {pauta}
 
@@ -12,9 +12,9 @@ Um traço quer dizer que a área não responde essa pergunta.
 
 ## Lojistas conquistados
 
-Em {m}, marketing diz {loj_marketing}, vendas diz {loj_vendas} e operação diz {loj_operacao}. No acumulado da base, marketing e vendas empatam em {contratos} e operação fica em {venderam}.
+Em {mes}, marketing diz {loj_marketing}, vendas diz {loj_vendas} e operação diz {loj_operacao}. No acumulado da base, marketing e vendas empatam em {contratos} e operação fica em {venderam}.
 
-### Em {m}
+### Em {mes}
 
 {lojistas_mes}
 
@@ -28,7 +28,7 @@ Operação só conta quem vendeu, e conta no mês da primeira venda. A diferenç
 
 ## Clientes novos
 
-Marketing conta {customer_ids} clientes e operação conta {pessoas}. A diferença, {contados_a_mais}, é toda de clientes que voltaram a comprar: a Olist cria um `customer_id` novo a cada pedido, e o marketing conta essa coluna. São {pessoas_que_voltaram} pessoas com mais de um pedido. Em {m} a diferença é {cli_marketing} contra {cli_operacao}, pelo mesmo motivo.
+Marketing conta {customer_ids} clientes e operação conta {pessoas}. A diferença, {contados_a_mais}, é toda de clientes que voltaram a comprar: a Olist cria um `customer_id` novo a cada pedido, e o marketing conta essa coluna. São {pessoas_que_voltaram} pessoas com mais de um pedido. Em {mes} a diferença é {cli_marketing} contra {cli_operacao}, pelo mesmo motivo.
 
 {clientes}
 
@@ -44,7 +44,7 @@ A maior parcela são {pago_sem_item} pagos em pedidos sem nenhum item, quase tod
 
 Cancelados e indisponíveis pesam {cancelados_vendas} na conta de vendas e {cancelados_financeiro} na do financeiro. Nenhuma das duas consultas olha o status do pedido.
 
-### Em {m}
+### Em {mes}
 
 {receita_mes}
 
@@ -52,7 +52,7 @@ Num mês isolado aparece a causa que some no acumulado: a data. Um pedido feito 
 
 ## A resposta da camada única
 
-As diferenças acima vêm de decisões que ninguém escreveu: qual coluna identifica o cliente, qual data vale e se pedido cancelado entra. O [contrato de métricas](contrato_de_metricas.md) escreve essas decisões e os marts do dbt as aplicam. Em {m}, a camada única responde:
+As diferenças acima vêm de decisões que ninguém escreveu: qual coluna identifica o cliente, qual data vale e se pedido cancelado entra. O [contrato de métricas](contrato_de_metricas.md) escreve essas decisões e os marts do dbt as aplicam. Em {mes}, a camada única responde:
 
 {camada_unica}
 

@@ -1,6 +1,7 @@
 import shutil
 import subprocess
 import tempfile
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
@@ -8,18 +9,43 @@ import duckdb
 
 from reconcile import base, projeto_dbt
 
-CENARIOS = base.dados("quebras")
+
+@dataclass(frozen=True)
+class Cenario:
+    nome: str
+    o_que_mudou: str
+    esperado: list[str] = field(default_factory=list)
+    sql_raw: list[str] = field(default_factory=list)
+    trocas: list[dict] = field(default_factory=list)
 
 
-def _preparar(cenario: dict, db: Path, projeto: Path) -> None:
+@dataclass(frozen=True)
+class Resultado:
+    cenario: Cenario
+    falhas: list[tuple[str, int]]
+
+    @property
+    def testes_que_falharam(self) -> set[str]:
+        return {teste for teste, _ in self.falhas}
+
+    @property
+    def se_comportou(self) -> bool:
+        esperado = set(self.cenario.esperado)
+        return self.testes_que_falharam == esperado if esperado else not self.falhas
+
+
+CENARIOS = [Cenario(**dados) for dados in base.dados("quebras")]
+
+
+def _preparar(cenario: Cenario, db: Path, projeto: Path) -> None:
     with duckdb.connect(str(db)) as con:
-        for comando in cenario.get("sql_raw", []):
+        for comando in cenario.sql_raw:
             con.execute(comando)
-    for troca in cenario.get("trocas", []):
+    for troca in cenario.trocas:
         arquivo = projeto / troca["arquivo"]
         texto = arquivo.read_text(encoding="utf-8")
         if troca["antes"] not in texto:
-            raise ValueError(f"{cenario['nome']}: trecho não encontrado em {troca['arquivo']}")
+            raise ValueError(f"{cenario.nome}: trecho não encontrado em {troca['arquivo']}")
         arquivo.write_text(texto.replace(troca["antes"], troca["depois"]), encoding="utf-8")
 
 
@@ -32,7 +58,18 @@ def _resultados_do_build(processo: subprocess.CompletedProcess, alvo: Path) -> l
     return projeto_dbt.resultados(alvo)
 
 
-def rodar(cenario: dict, db_origem: Path) -> list[tuple[str, int]]:
+def _falhas_dos_testes(resultados: list[dict]) -> list[tuple[str, int]]:
+    falhas = []
+    for resultado in resultados:
+        if resultado["status"] not in ("fail", "error"):
+            continue
+        if not resultado["unique_id"].startswith("test."):
+            raise RuntimeError(f"{resultado['unique_id']}: {resultado.get('message')}")
+        falhas.append((resultado["unique_id"].split(".")[2], int(resultado.get("failures") or 0)))
+    return sorted(falhas)
+
+
+def rodar(cenario: Cenario, db_origem: Path) -> list[tuple[str, int]]:
     projeto_dbt.instalar_pacotes()
     with tempfile.TemporaryDirectory() as pasta:
         pasta = Path(pasta)
@@ -43,10 +80,9 @@ def rodar(cenario: dict, db_origem: Path) -> list[tuple[str, int]]:
         )
         _preparar(cenario, db, projeto)
         args = ["build", "--target-path", str(alvo), "--quiet"]
-        processo = projeto_dbt.dbt(db, *args, projeto=projeto, silencioso=True)
+        processo = projeto_dbt.dbt_capturado(db, *args, projeto=projeto)
         resultados = _resultados_do_build(processo, alvo)
-    falhas = [r for r in resultados if r["status"] in ("fail", "error")]
-    return sorted((r["unique_id"].split(".")[2], int(r.get("failures") or 0)) for r in falhas)
+    return _falhas_dos_testes(resultados)
 
 
 def _falhas(falhas: list[tuple[str, int]]) -> str:
@@ -56,9 +92,11 @@ def _falhas(falhas: list[tuple[str, int]]) -> str:
     return "<br>".join(f"`{teste}`{linhas(q)}" for teste, q in falhas) or "nenhum"
 
 
-def gerar(db_origem: Path, saida: Path, descricao: str) -> tuple[Path, list]:
-    resultados = [(c, rodar(c, db_origem)) for c in CENARIOS]
-    corpo = [[f"**{c['nome']}**", c["o_que_mudou"], _falhas(f)] for c, f in resultados]
+def gerar(db_origem: Path, saida: Path, descricao: str) -> tuple[Path, list[Resultado]]:
+    resultados = [Resultado(c, rodar(c, db_origem)) for c in CENARIOS]
+    corpo = [
+        [f"**{r.cenario.nome}**", r.cenario.o_que_mudou, _falhas(r.falhas)] for r in resultados
+    ]
     tabela = base.tabela(["cenário", "o que mudou", "testes que falharam"], corpo, "lll")
     hoje = date.today().isoformat()
     return base.escrever(saida, "quebras", data=hoje, base=descricao, tabela=tabela), resultados

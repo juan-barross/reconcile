@@ -21,3 +21,8 @@ repos:
         entry: uv run sqlfluff lint
         language: system
         files: ^(dbt/models|departamentos)/.*\.sql$
+      - id: sqlfluff-reconcile
+        name: sqlfluff (reconcile/sql)
+        entry: uv run sqlfluff lint --config reconcile/sql/.sqlfluff
+        language: system
+        files: ^reconcile/sql/.*\.sql$

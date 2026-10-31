@@ -53,6 +53,24 @@ PEDIDO_COM_VOUCHER_ZERADO = 12
 PEDIDOS_CANCELADOS_COM_ITENS = (27, 28)
 PEDIDOS_SEM_ITENS = {29: "unavailable", 30: "canceled"}
 CLIENTES_QUE_VOLTAM = range(21, 25)
+PEDIDOS_COM_REVIEW_REPETIDO = (1, 2)
+REVIEW_REPETIDO = "r01"
+PEDIDOS_COM_DOIS_ITENS_A_CADA = 4
+PRECO_E_FRETE_SEM_PAGAMENTO = (15, 5)
+PRECO_BASE = 200
+FRETE_PADRAO = 10
+N_PRODUTOS = 5
+N_LOJISTAS = 4
+N_NOTAS = 5
+
+DIAS_ENTRE_PEDIDOS = 5
+HORAS_ATE_APROVACAO = 2
+DIAS_ATE_ENVIO = 1
+DIAS_ATE_ENTREGA = 6
+DIAS_ATE_ESTIMATIVA = 15
+DIAS_ATE_LIMITE_DE_ENVIO = 3
+DIAS_ATE_AVALIACAO = 7
+DIAS_ATE_RESPOSTA = 8
 
 ORIGENS_DOS_LEADS = [
     "organic_search",
@@ -89,7 +107,7 @@ def _catalogo(t: dict) -> None:
     categorias = ["beleza_saude", "esporte_lazer", "informatica_acessorios", "beleza_saude", ""]
     for i, categoria in enumerate(categorias, 1):
         t["products"].append([f"p{i}", categoria, "40", "300", "2", "500", "20", "10", "15"])
-    for i in range(1, 5):
+    for i in range(1, N_LOJISTAS + 1):
         t["sellers"].append([f"s{i}", f"0{i}000", "sao paulo", "SP"])
         t["geolocation"].append([f"0{i}000", "-23.5", "-46.6", "sao paulo", "SP"])
 
@@ -127,37 +145,81 @@ def _pagamentos(pedido: str, i: int, total: float) -> list[list[str]]:
     return [[pedido, "1", "boleto", "1", f"{total:.2f}"]]
 
 
+def _codigo(i: int) -> str:
+    return f"o{i:02d}"
+
+
+def _compra(i: int) -> datetime:
+    return INICIO_VENDAS + timedelta(days=DIAS_ENTRE_PEDIDOS * i)
+
+
+def _status(i: int) -> str:
+    if i in PEDIDOS_CANCELADOS_COM_ITENS:
+        return "canceled"
+    return PEDIDOS_SEM_ITENS.get(i, "delivered")
+
+
+def _pedido(i: int) -> list[str]:
+    compra, status = _compra(i), _status(i)
+    envio = compra + timedelta(days=DIAS_ATE_ENVIO)
+    if i == PEDIDO_ENVIO_ANTES_DA_COMPRA:
+        envio = compra - timedelta(days=DIAS_ATE_ENVIO)
+    entrega = compra + timedelta(days=DIAS_ATE_ENTREGA)
+    if status != "delivered":
+        envio = entrega = None
+    aprovacao = compra + timedelta(hours=HORAS_ATE_APROVACAO)
+    estimada = _dia(compra + timedelta(days=DIAS_ATE_ESTIMATIVA))
+    datas = map(_ts, [compra, aprovacao, envio, entrega])
+    return [_codigo(i), f"c{i:02d}", status, *datas, estimada]
+
+
+def _preco_e_frete(i: int) -> tuple[int, int]:
+    if i == PEDIDO_SEM_PAGAMENTO:
+        return PRECO_E_FRETE_SEM_PAGAMENTO
+    return PRECO_BASE + i, FRETE_PADRAO
+
+
+def _quantidade_de_itens(i: int) -> int:
+    if i in PEDIDOS_SEM_ITENS:
+        return 0
+    return 2 if i % PEDIDOS_COM_DOIS_ITENS_A_CADA == 0 else 1
+
+
+def _itens(i: int, pedido: str, compra: datetime) -> tuple[list[list[str]], float]:
+    preco, frete = _preco_e_frete(i)
+    limite = _ts(compra + timedelta(days=DIAS_ATE_LIMITE_DE_ENVIO))
+    itens = range(1, _quantidade_de_itens(i) + 1)
+    linhas = [
+        [
+            pedido,
+            str(item),
+            f"p{(i + item) % N_PRODUTOS + 1}",
+            f"s{(i + item) % N_LOJISTAS + 1}",
+            limite,
+            f"{preco:.2f}",
+            f"{frete:.2f}",
+        ]
+        for item in itens
+    ]
+    return linhas, len(linhas) * (preco + frete)
+
+
+def _avaliacao(i: int, pedido: str, compra: datetime) -> list[str]:
+    review = REVIEW_REPETIDO if i in PEDIDOS_COM_REVIEW_REPETIDO else f"r{i:02d}"
+    criada = _dia(compra + timedelta(days=DIAS_ATE_AVALIACAO))
+    respondida = _ts(compra + timedelta(days=DIAS_ATE_RESPOSTA))
+    return [review, pedido, str(i % N_NOTAS + 1), "", "", criada, respondida]
+
+
 def _pedidos(t: dict) -> None:
     for i in range(1, N_PEDIDOS + 1):
-        pedido = f"o{i:02d}"
-        compra = INICIO_VENDAS + timedelta(days=5 * i)
-        status, envio, entrega = "delivered", compra + timedelta(days=1), compra + timedelta(6)
-        if i == PEDIDO_ENVIO_ANTES_DA_COMPRA:
-            envio = compra - timedelta(days=1)
-        if i in PEDIDOS_CANCELADOS_COM_ITENS:
-            status, envio, entrega = "canceled", None, None
-        if i in PEDIDOS_SEM_ITENS:
-            status, envio, entrega = PEDIDOS_SEM_ITENS[i], None, None
-        datas = [compra, compra + timedelta(hours=2), envio, entrega]
-        estimada = _dia(compra + timedelta(days=15))
-        t["orders"].append([pedido, f"c{i:02d}", status, *map(_ts, datas), estimada])
-
-        total = 0.0
-        if i not in PEDIDOS_SEM_ITENS:
-            preco, frete = (15, 5) if i == PEDIDO_SEM_PAGAMENTO else (200 + i, 10)
-            for item in range(1, 3 if i % 4 == 0 else 2):
-                total += preco + frete
-                produto, lojista = f"p{(i + item) % 5 + 1}", f"s{(i + item) % 4 + 1}"
-                limite = _ts(compra + timedelta(days=3))
-                t["order_items"].append(
-                    [pedido, str(item), produto, lojista, limite, f"{preco:.2f}", f"{frete:.2f}"]
-                )
+        pedido, compra = _codigo(i), _compra(i)
+        itens, total = _itens(i, pedido, compra)
+        t["orders"].append(_pedido(i))
+        t["order_items"] += itens
         t["order_payments"] += _pagamentos(pedido, i, total)
-
-        if status == "delivered":
-            review = "r01" if i in (1, 2) else f"r{i:02d}"
-            criada, respondida = _dia(compra + timedelta(7)), _ts(compra + timedelta(8))
-            t["order_reviews"].append([review, pedido, str(i % 5 + 1), "", "", criada, respondida])
+        if _status(i) == "delivered":
+            t["order_reviews"].append(_avaliacao(i, pedido, compra))
 
 
 def gerar() -> dict[str, list[list[str]]]:

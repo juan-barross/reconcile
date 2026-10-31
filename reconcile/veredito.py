@@ -1,37 +1,44 @@
+from dataclasses import dataclass
 from pathlib import Path
 
 from reconcile import base, pontes
-from reconcile.base import numero as n
-from reconcile.base import reais
+from reconcile.base import numero, reais
 
 
-def checagens(db_path: Path, mes: str) -> list[tuple[str, str, bool]]:
+@dataclass(frozen=True)
+class Checagem:
+    nome: str
+    valores: str
+    fecha: bool
+
+
+def checagens(db_path: Path, mes: str) -> list[Checagem]:
     with base.ler(db_path) as con:
-        loj = pontes.ponte_lojistas_mes(con, mes)
-        rec = pontes.ponte_receita(con, mes)
+        lojistas = pontes.ponte_lojistas_mes(con, mes)
+        receita = pontes.ponte_receita(con, mes)
         oficial = pontes.camada_unica(con, mes)
     return [
-        (
+        Checagem(
             "lojistas conquistados",
-            f"marketing {n(loj['marketing'])}, vendas {n(loj['vendas'])}, "
-            f"operação {n(loj['operacao'])}",
-            pontes.fecha_lojistas(loj),
+            f"marketing {numero(lojistas['marketing'])}, vendas {numero(lojistas['vendas'])}, "
+            f"operação {numero(lojistas['operacao'])}",
+            pontes.fecha_lojistas(lojistas),
         ),
-        (
+        Checagem(
             "receita",
-            f"vendas {reais(rec['vendas'])}, financeiro {reais(rec['financeiro'])}",
-            pontes.fecha_receita(rec),
+            f"vendas {reais(receita['vendas'])}, financeiro {reais(receita['financeiro'])}",
+            pontes.fecha_receita(receita),
         ),
-        (
+        Checagem(
             "lojistas contratados na camada única",
-            n(oficial["lojistas_contratados"]),
-            oficial["lojistas_contratados"] == loj["vendas"],
+            numero(oficial["lojistas_contratados"]),
+            oficial["lojistas_contratados"] == lojistas["vendas"],
         ),
     ]
 
 
-def escrever(resultado: list[tuple[str, str, bool]], saida: Path, mes: str) -> Path:
-    corpo = [[nome, valores, "sim" if ok else "**não**"] for nome, valores, ok in resultado]
+def escrever(resultado: list[Checagem], saida: Path, mes: str) -> Path:
+    corpo = [[c.nome, c.valores, "sim" if c.fecha else "**não**"] for c in resultado]
     return base.escrever(
         saida,
         "veredito",

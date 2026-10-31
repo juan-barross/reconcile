@@ -1,0 +1,6 @@
+[sqlfluff]
+templater = placeholder
+
+[sqlfluff:templater:placeholder]
+param_style = dollar
+mes = '2018-01'

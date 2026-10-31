@@ -25,6 +25,11 @@ models:
       - name: status
         data_type: varchar
         constraints: [{type: not_null}]
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [created, approved, invoiced, processing, shipped,
+                         delivered, unavailable, canceled]
       - name: eh_valido
         description: Status diferente de canceled/unavailable e pelo menos um item.
         data_type: boolean
@@ -91,6 +96,12 @@ models:
                 field: seller_id
       - name: product_id
         data_type: varchar
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_olist__products')
+                field: product_id
       - name: categoria
         data_type: varchar
         constraints: [{type: not_null}]
@@ -121,6 +132,7 @@ models:
         data_tests: [unique]
       - name: estado
         data_type: varchar
+        data_tests: [not_null]
       - name: eh_cliente
         description: Tem pelo menos um pedido válido.
         data_type: boolean
@@ -157,6 +169,12 @@ models:
         constraints: [{type: not_null}]
       - name: seller_id
         data_type: varchar
+        data_tests:
+          - unique
+          - relationships:
+              arguments:
+                to: ref('dim_lojistas')
+                field: seller_id
 
   - name: dim_lojistas
     description: >
@@ -173,6 +191,12 @@ models:
         constraints: [{type: not_null}]
       - name: mql_id
         data_type: varchar
+        data_tests:
+          - unique
+          - relationships:
+              arguments:
+                to: ref('dim_leads')
+                field: mql_id
       - name: canal
         data_type: varchar
       - name: segmento
@@ -236,6 +260,12 @@ models:
         data_type: timestamp
       - name: dias_contato_ate_contrato
         data_type: integer
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+              config:
+                severity: warn
       - name: dias_contrato_ate_primeira_venda
         data_type: integer
         data_tests:
@@ -264,6 +294,7 @@ models:
         data_type: decimal(18,2)
       - name: receita_bruta_180d
         description: >
-          Receita bruta nos 180 dias após o contrato. A base não permite 12
-          meses: o contrato mais antigo é de dez/2017 e fim_observacao é 31/08/2018.
+          Receita bruta nos 180 dias após o contrato. Nula quando os 180 dias
+          não foram observados por inteiro. A base não permite 12 meses: o
+          contrato mais antigo é de dez/2017 e fim_observacao é 31/08/2018.
         data_type: decimal(18,2)

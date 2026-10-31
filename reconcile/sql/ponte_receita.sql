@@ -37,7 +37,8 @@ base as (
 ),
 
 compra as (
-    select * from base where comprado_no_periodo
+    select * from base
+    where comprado_no_periodo
 )
 
 select
@@ -54,7 +55,7 @@ select
     coalesce(sum(vi) filter (where cancelado), 0) as cancelados_vendas,
     coalesce(sum(vp) filter (where aprovado and cancelado), 0) as cancelados_financeiro,
     (
-        select coalesce(sum(vp), 0) from base
-        where aprovado and aprovado_no_periodo
+        select coalesce(sum(b.vp), 0) from base as b
+        where b.aprovado and b.aprovado_no_periodo
     ) as financeiro
 from compra

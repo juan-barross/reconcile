@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import yaml
 
 PACOTE = Path(__file__).parent
 TRACO = "—"
+FORMATO_MES = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 ABREVIACOES_MES = [
     "jan",
     "fev",
@@ -24,6 +26,11 @@ ABREVIACOES_MES = [
 
 def ler(db_path: Path) -> duckdb.DuckDBPyConnection:
     return duckdb.connect(str(db_path), read_only=True)
+
+
+def validar_mes(mes: str) -> None:
+    if not FORMATO_MES.fullmatch(mes):
+        raise ValueError(f"mês inválido: {mes!r}, use AAAA-MM")
 
 
 def sql(nome: str) -> str:
@@ -68,13 +75,16 @@ def numero(valor: float | None, casas: int = 0) -> str:
     return f"{valor:,.{casas}f}".translate(str.maketrans(",.", ".,"))
 
 
-def reais(valor: float | None, casas: int = 2, sinal: bool = False) -> str:
+def reais(valor: float | None, casas: int = 2) -> str:
     if valor is None:
         return TRACO
     texto = f"R$ {numero(abs(valor), casas)}"
-    if sinal:
-        return f"{'+' if valor >= 0 else '−'} {texto}"
     return f"−{texto}" if valor < 0 else texto
+
+
+def reais_com_sinal(valor: float) -> str:
+    sinal = "+" if valor >= 0 else "−"
+    return f"{sinal} R$ {numero(abs(valor), 2)}"
 
 
 def milhoes(valor: float, casas: int = 1) -> str:
@@ -86,5 +96,5 @@ def pct(fracao: float, casas: int = 1) -> str:
 
 
 def mes_extenso(mes: str) -> str:
-    ano, m = mes.split("-")
-    return f"{ABREVIACOES_MES[int(m) - 1]}/{ano}"
+    ano, numero_do_mes = mes.split("-")
+    return f"{ABREVIACOES_MES[int(numero_do_mes) - 1]}/{ano}"

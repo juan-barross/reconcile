@@ -79,18 +79,30 @@ def encolher_medias(amostras: list[np.ndarray]) -> np.ndarray:
     return np.array([encolhida(a) for a in amostras])
 
 
-def estimar(canais: list[Canal], simulacoes: int = SIMULACOES) -> list[Estimativa]:
-    rng = np.random.default_rng(SEMENTE)
-    n = np.array([c.leads for c in canais], dtype=float)
-    x = np.array([c.contratos for c in canais], dtype=float)
-    amostras = [c.receitas_180d for c in canais]
-    conversao, media = encolher_proporcoes(x, n), encolher_medias(amostras)
+def receita_media_geral(canais: list[Canal]) -> float:
+    return float(np.concatenate([c.receitas_180d for c in canais]).mean())
 
-    conversoes, valores = np.empty((simulacoes, len(canais))), np.empty((simulacoes, len(canais)))
+
+def _simular(
+    leads: np.ndarray, contratos: np.ndarray, amostras: list[np.ndarray], simulacoes: int
+) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(SEMENTE)
+    conversoes = np.empty((simulacoes, len(leads)))
+    valores = np.empty((simulacoes, len(leads)))
     for i in range(simulacoes):
-        conversoes[i] = encolher_proporcoes(rng.binomial(n.astype(int), x / n).astype(float), n)
+        sorteados = rng.binomial(leads.astype(int), contratos / leads).astype(float)
+        conversoes[i] = encolher_proporcoes(sorteados, leads)
         reamostra = [rng.choice(a, size=len(a)) if len(a) else a for a in amostras]
         valores[i] = conversoes[i] * encolher_medias(reamostra)
+    return conversoes, valores
+
+
+def estimar(canais: list[Canal], simulacoes: int = SIMULACOES) -> list[Estimativa]:
+    leads = np.array([c.leads for c in canais], dtype=float)
+    contratos = np.array([c.contratos for c in canais], dtype=float)
+    amostras = [c.receitas_180d for c in canais]
+    conversao, media = encolher_proporcoes(contratos, leads), encolher_medias(amostras)
+    conversoes, valores = _simular(leads, contratos, amostras, simulacoes)
     valor_ic = np.percentile(valores, [2.5, 97.5], axis=0)
     conversao_ic = np.percentile(conversoes, [2.5, 97.5], axis=0)
 

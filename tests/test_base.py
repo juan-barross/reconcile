@@ -12,24 +12,35 @@ def test_numero(valor, casas, esperado):
 
 
 @pytest.mark.parametrize(
-    ("valor", "sinal", "esperado"),
+    ("valor", "esperado"),
+    [(1152656.99, "R$ 1.152.656,99"), (-10, "−R$ 10,00"), (None, "—")],
+)
+def test_reais(valor, esperado):
+    assert base.reais(valor) == esperado
+
+
+@pytest.mark.parametrize(("valor", "esperado"), [(10, "+ R$ 10,00"), (-10, "− R$ 10,00")])
+def test_reais_com_sinal(valor, esperado):
+    assert base.reais_com_sinal(valor) == esperado
+
+
+@pytest.mark.parametrize(
+    ("formatar", "esperado"),
     [
-        (1152656.99, False, "R$ 1.152.656,99"),
-        (-10, False, "−R$ 10,00"),
-        (10, True, "+ R$ 10,00"),
-        (-10, True, "− R$ 10,00"),
-        (None, False, "—"),
+        (lambda: base.pct(0.1215), "12,2%"),
+        (lambda: base.pct(0.51, 0), "51%"),
+        (lambda: base.milhoes(1152656.99, 2), "R$ 1,15 mi"),
+        (lambda: base.mes_extenso("2018-03"), "mar/2018"),
     ],
 )
-def test_reais(valor, sinal, esperado):
-    assert base.reais(valor, sinal=sinal) == esperado
+def test_pct_milhoes_e_mes(formatar, esperado):
+    assert formatar() == esperado
 
 
-def test_pct_milhoes_e_mes():
-    assert base.pct(0.1215) == "12,2%"
-    assert base.pct(0.51, 0) == "51%"
-    assert base.milhoes(1152656.99, 2) == "R$ 1,15 mi"
-    assert base.mes_extenso("2018-03") == "mar/2018"
+@pytest.mark.parametrize("mes", ["2018-3", "2018-13", "2018-00", "18-03", "2018-03-01", ""])
+def test_mes_mal_formado_e_recusado(mes):
+    with pytest.raises(ValueError, match="mês inválido"):
+        base.validar_mes(mes)
 
 
 def test_tabela_alinha_e_aceita_cabecalho_vazio():
@@ -44,9 +55,23 @@ def test_escrever_preenche_o_modelo(tmp_path):
     assert "TABELA" in texto and "{" not in texto
 
 
-def test_cada_consulta_e_cada_yaml_carregam():
+def test_cada_consulta_carrega():
     nomes = [p.stem for p in (base.PACOTE / "sql").glob("*.sql")]
-    assert {"camada_unica", "ponte_receita", "ativacao"} <= set(nomes)
+    assert {"camada_unica", "ponte_receita", "ativacao", "mes_com_dados"} <= set(nomes)
     assert all(base.sql(n).strip() for n in nomes)
-    assert len(base.dados("auditoria")) == 26
-    assert base.dados("quebras")[0]["nome"] == "controle"
+
+
+@pytest.mark.parametrize(
+    ("arquivo", "chaves"),
+    [
+        ("auditoria", {"categoria", "nome", "sql", "leitura"}),
+        ("quebras", {"nome", "o_que_mudou"}),
+        ("metricas", {"nome", "definicao", "enunciado"}),
+    ],
+)
+def test_yaml_tem_a_forma_esperada(arquivo, chaves):
+    itens = base.dados(arquivo)
+    nomes = [item["nome"] for item in itens]
+    assert itens
+    assert all(chaves <= set(item) for item in itens)
+    assert len(nomes) == len(set(nomes))

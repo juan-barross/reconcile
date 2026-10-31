@@ -8,6 +8,5 @@ select
     cast(purchased_at as timestamp) as comprado_em,
     cast(price as decimal(18, 2)) as preco,
     cast(freight_value as decimal(18, 2)) as frete,
-    cast(case when eh_valido then price + freight_value else 0 end as decimal(18, 2))
-        as receita_bruta
+    cast(receita_bruta as decimal(18, 2)) as receita_bruta
 from {{ ref('int_itens__enriquecidos') }}

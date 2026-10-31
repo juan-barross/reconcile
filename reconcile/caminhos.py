@@ -24,8 +24,12 @@ class Caminhos:
         return self.base if self.amostra else RAIZ / "docs"
 
 
-def caminhos(amostra: bool = False) -> Caminhos:
-    return Caminhos(DATA_DIR / "amostra" if amostra else DATA_DIR, amostra)
+def caminhos_reais() -> Caminhos:
+    return Caminhos(DATA_DIR, amostra=False)
+
+
+def caminhos_amostra() -> Caminhos:
+    return Caminhos(DATA_DIR / "amostra", amostra=True)
 
 
 @dataclass(frozen=True)

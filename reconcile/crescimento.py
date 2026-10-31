@@ -11,6 +11,7 @@ from reconcile.valor_por_lead import (
     ativacao,
     carregar,
     estimar,
+    receita_media_geral,
     tempos_de_ativacao,
 )
 
@@ -132,7 +133,7 @@ def gerar(db_path: Path, pasta: Path) -> Path:
     ativacoes = ativacao(tempos)
     canal = {e.canal: e for e in estimativas}
     total_leads, total_contratos = _totais(estimativas)
-    por_contrato = estimativas[0].receita_media
+    por_contrato = receita_media_geral(canais)
     por_valor = sorted(estimativas, key=lambda e: -e.valor)
 
     _graficos(pasta / "img", estimativas, ativacoes, tempos)

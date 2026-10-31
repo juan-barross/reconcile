@@ -31,36 +31,37 @@ def instalar_pacotes() -> None:
         subprocess.run([*_DBT, "deps", "--quiet", *_projeto(DBT_DIR)], check=True)
 
 
-def dbt(
-    db_path: Path, *args: str, projeto: Path = DBT_DIR, silencioso: bool = False
-) -> subprocess.CompletedProcess:
+def _executar(comando: list[str], db_path: Path, **extra) -> subprocess.CompletedProcess:
     instalar_pacotes()
     return subprocess.run(
-        [*_DBT, *args, *_projeto(projeto)],
+        comando,
         env=_ambiente(db_path),
-        capture_output=silencioso,
         text=True,
         encoding="utf-8",
         errors="replace",
         stdin=subprocess.DEVNULL,
         timeout=TEMPO_MAXIMO,
+        **extra,
     )
+
+
+def dbt(db_path: Path, *args: str) -> subprocess.CompletedProcess:
+    return _executar([*_DBT, *args, *_projeto(DBT_DIR)], db_path)
+
+
+def dbt_capturado(
+    db_path: Path, *args: str, projeto: Path = DBT_DIR
+) -> subprocess.CompletedProcess:
+    return _executar([*_DBT, *args, *_projeto(projeto)], db_path, capture_output=True)
+
+
+def mf(db_path: Path, *args: str) -> subprocess.CompletedProcess:
+    return _executar([*_MF, *args], db_path, cwd=DBT_DIR, capture_output=True)
 
 
 def resultados(alvo: Path = DBT_DIR / "target") -> list[dict]:
     return json.loads((alvo / "run_results.json").read_text(encoding="utf-8"))["results"]
 
 
-def mf(db_path: Path, *args: str) -> subprocess.CompletedProcess:
-    instalar_pacotes()
-    return subprocess.run(
-        [*_MF, *args],
-        cwd=DBT_DIR,
-        env=_ambiente(db_path),
-        stdin=subprocess.DEVNULL,
-        timeout=TEMPO_MAXIMO,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+def apagar_resultados(alvo: Path = DBT_DIR / "target") -> None:
+    (alvo / "run_results.json").unlink(missing_ok=True)

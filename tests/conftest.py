@@ -19,5 +19,6 @@ def db_amostra(tmp_path_factory):
 def db_amostra_staging(db_amostra, tmp_path_factory):
     db = tmp_path_factory.mktemp("dbt") / "olist.duckdb"
     shutil.copyfile(db_amostra, db)
-    assert projeto_dbt.dbt(db, "run", "--quiet").returncode == 0
+    processo = projeto_dbt.dbt_capturado(db, "run", "--quiet")
+    assert processo.returncode == 0, processo.stdout + processo.stderr
     return db

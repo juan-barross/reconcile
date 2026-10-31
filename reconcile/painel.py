@@ -16,19 +16,22 @@ COLUNAS = {
 LOJISTAS = {"marketing": "marketing", "vendas": "vendas", "operação": "operacao"}
 
 
-def gerar(db_path: Path, pasta: Path) -> Path:
-    with base.ler(db_path) as con:
-        r = pontes.respostas(con)
-        oficial = {m: pontes.camada_unica(con, m) for m in MESES_DO_PAINEL}
+def casas(metrica: str) -> int:
+    return 0 if COLUNAS[metrica][1] is base.numero else 2
 
-    def serie(area: str, pergunta: str) -> dict[str, float]:
-        return {m: r[(area, pergunta, m)] for m in MESES_DO_PAINEL if (area, pergunta, m) in r}
 
-    lojistas = {nome: serie(area, "lojistas conquistados") for nome, area in LOJISTAS.items()}
+def _serie(r: pontes.Respostas, meses: list[str], area: str, pergunta: str) -> dict[str, float]:
+    return {m: r[(area, pergunta, m)] for m in meses if (area, pergunta, m) in r}
+
+
+def _graficos(pasta: Path, r: pontes.Respostas, oficial: dict[str, dict], meses: list[str]) -> None:
+    lojistas = {
+        nome: _serie(r, meses, area, "lojistas conquistados") for nome, area in LOJISTAS.items()
+    }
     receita = {
-        "vendas": serie("vendas", "receita"),
-        "financeiro": serie("financeiro", "receita"),
-        "oficial": {m: oficial[m]["receita_bruta"] for m in MESES_DO_PAINEL},
+        "vendas": _serie(r, meses, "vendas", "receita"),
+        "financeiro": _serie(r, meses, "financeiro", "receita"),
+        "oficial": {m: oficial[m]["receita_bruta"] for m in meses},
     }
     graficos.linhas_por_mes(
         lojistas,
@@ -44,9 +47,21 @@ def gerar(db_path: Path, pasta: Path) -> Path:
         lambda v: base.milhoes(v, 2),
         pasta / "img" / "painel_receita.png",
     )
+
+
+def _tabela(oficial: dict[str, dict], meses: list[str]) -> str:
     corpo = [
         [base.mes_extenso(m), *(fmt(oficial[m][k]) for k, (_, fmt) in COLUNAS.items())]
-        for m in MESES_DO_PAINEL
+        for m in meses
     ]
     cabecalho = ["mês", *(nome for nome, _ in COLUNAS.values())]
-    return base.escrever(pasta / "painel.md", "painel", tabela=base.tabela(cabecalho, corpo))
+    return base.tabela(cabecalho, corpo)
+
+
+def gerar(db_path: Path, pasta: Path) -> Path:
+    with base.ler(db_path) as con:
+        r = pontes.respostas(con)
+        meses = [m for m in MESES_DO_PAINEL if pontes.tem_dados(con, m)]
+        oficial = {m: pontes.camada_unica(con, m) for m in meses}
+    _graficos(pasta, r, oficial, meses)
+    return base.escrever(pasta / "painel.md", "painel", tabela=_tabela(oficial, meses))

@@ -31,4 +31,6 @@ jobs:
         run: uv run reconcile --amostra tudo
 
       - name: Lint SQL
-        run: uv run sqlfluff lint dbt/models dbt/tests departamentos
+        run: |
+          uv run sqlfluff lint dbt/models dbt/tests departamentos
+          uv run sqlfluff lint --config reconcile/sql/.sqlfluff reconcile/sql

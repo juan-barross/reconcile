@@ -2,6 +2,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 import duckdb
@@ -16,6 +17,20 @@ MODELO = os.environ.get(
 )
 MAX_VOLTAS = 8
 MAX_LINHAS = 50
+AJUSTES_DA_CONEXAO = (
+    "SET enable_external_access=false",
+    "SET memory_limit='1GB'",
+    "SET threads=2",
+    "SET lock_configuration=true",
+)
+ESQUEMAS_FECHADOS = re.compile(r'\b(staging|intermediate|marts)\b"?\s*\.', re.IGNORECASE)
+PREFIXO_ERRO = "erro: "
+
+
+class Versao(StrEnum):
+    A = "A"
+    B = "B"
+
 
 SISTEMA = (
     "Você responde perguntas de negócio sobre a Olist, um marketplace brasileiro, usando as "
@@ -26,7 +41,7 @@ SISTEMA = (
 DEFINICOES = {metrica["nome"]: metrica["definicao"] for metrica in CATALOGO}
 
 FERRAMENTAS = {
-    "A": {
+    Versao.A: {
         "name": "sql",
         "description": "Executa uma consulta SQL (DuckDB) de leitura nas tabelas do esquema raw, "
         "que guardam os CSVs da Olist como texto: raw.orders, raw.order_items, "
@@ -39,7 +54,7 @@ FERRAMENTAS = {
             "additionalProperties": False,
         },
     },
-    "B": {
+    Versao.B: {
         "name": "metrica",
         "description": "Devolve o valor oficial de uma métrica do contrato num mês. Métricas: "
         + "; ".join(f"{k}: {v}" for k, v in DEFINICOES.items())
@@ -63,28 +78,51 @@ class Resposta:
     valor: float | None
     tokens_entrada: int
     tokens_saida: int
+    stop_reason: str
 
 
 def extrair_valor(texto: str) -> float | None:
-    achado = re.search(r"RESPOSTA:\s*(-?\d+(?:\.\d+)?)", texto)
+    achado = re.search(r"RESPOSTA:\s*(-?\d+(?:\.\d+)?)\s*$", texto, re.MULTILINE)
     return float(achado.group(1)) if achado else None
 
 
-def _sql(con: duckdb.DuckDBPyConnection, consulta: str) -> str:
-    if re.search(r"\b(staging|intermediate|marts)\.", consulta, re.IGNORECASE):
-        return "erro: só o esquema raw está disponível"
-    linhas = con.execute(consulta).fetchmany(MAX_LINHAS)
+def _erro(motivo) -> str:
+    return f"{PREFIXO_ERRO}{motivo}"
+
+
+def _conexao(db_path: Path) -> duckdb.DuckDBPyConnection:
+    con = base.ler(db_path)
+    for ajuste in AJUSTES_DA_CONEXAO:
+        con.execute(ajuste)
+    return con
+
+
+def _sql(con: duckdb.DuckDBPyConnection, entrada: dict) -> str:
+    consulta = entrada["consulta"]
+    if ESQUEMAS_FECHADOS.search(consulta):
+        return _erro("só o esquema raw está disponível")
+    try:
+        linhas = con.execute(consulta).fetchmany(MAX_LINHAS)
+    except duckdb.Error as erro:
+        return _erro(erro)
     return json.dumps(linhas, default=str, ensure_ascii=False)
 
 
-def executar(versao: str, entrada: dict, db_path: Path) -> str:
-    with base.ler(db_path) as con:
-        try:
-            if versao == "A":
-                return _sql(con, entrada["consulta"])
-            return json.dumps(camada_unica(con, entrada["mes"])[entrada["metrica"]])
-        except (duckdb.Error, KeyError) as erro:
-            return f"erro: {erro}"
+def _metrica(con: duckdb.DuckDBPyConnection, entrada: dict) -> str:
+    if entrada["metrica"] not in DEFINICOES:
+        return _erro(f"métrica desconhecida: {entrada['metrica']}")
+    try:
+        return json.dumps(camada_unica(con, entrada["mes"])[entrada["metrica"]])
+    except ValueError as erro:
+        return _erro(erro)
+
+
+EXECUTORES = {Versao.A: _sql, Versao.B: _metrica}
+
+
+def executar(versao: Versao, entrada: dict, db_path: Path) -> str:
+    with _conexao(db_path) as con:
+        return EXECUTORES[versao](con, entrada)
 
 
 def _cliente():
@@ -95,10 +133,29 @@ def _cliente():
     return anthropic.Anthropic()
 
 
-def perguntar(pergunta: str, versao: str, db_path: Path, cliente=None) -> Resposta:
+def _resultados_das_ferramentas(blocos, versao: Versao, db_path: Path) -> list[dict]:
+    return [
+        {
+            "type": "tool_result",
+            "tool_use_id": bloco.id,
+            "content": executar(versao, bloco.input, db_path),
+        }
+        for bloco in blocos
+        if bloco.type == "tool_use"
+    ]
+
+
+def _resposta(r, tokens_entrada: int, tokens_saida: int) -> Resposta:
+    texto = "".join(b.text for b in r.content if b.type == "text")
+    valor = extrair_valor(texto) if r.stop_reason == "end_turn" else None
+    return Resposta(texto, valor, tokens_entrada, tokens_saida, r.stop_reason)
+
+
+def perguntar(pergunta: str, versao: Versao, db_path: Path, cliente=None) -> Resposta:
     cliente = cliente or _cliente()
     mensagens = [{"role": "user", "content": pergunta}]
     entrada = saida = 0
+    ultimo_erro = None
     for _ in range(MAX_VOLTAS):
         r = cliente.messages.create(
             model=MODELO,
@@ -110,17 +167,11 @@ def perguntar(pergunta: str, versao: str, db_path: Path, cliente=None) -> Respos
         )
         entrada, saida = entrada + r.usage.input_tokens, saida + r.usage.output_tokens
         if r.stop_reason != "tool_use":
-            texto = "".join(b.text for b in r.content if b.type == "text")
-            return Resposta(texto, extrair_valor(texto), entrada, saida)
+            return _resposta(r, entrada, saida)
+        resultados = _resultados_das_ferramentas(r.content, versao, db_path)
+        erros = [x["content"] for x in resultados if x["content"].startswith(PREFIXO_ERRO)]
+        ultimo_erro = erros[-1] if erros else ultimo_erro
         mensagens.append({"role": "assistant", "content": r.content})
-        resultados = [
-            {
-                "type": "tool_result",
-                "tool_use_id": b.id,
-                "content": executar(versao, b.input, db_path),
-            }
-            for b in r.content
-            if b.type == "tool_use"
-        ]
         mensagens.append({"role": "user", "content": resultados})
-    raise RuntimeError(f"o agente não concluiu em {MAX_VOLTAS} voltas: {pergunta}")
+    motivo = f" (último erro: {ultimo_erro})" if ultimo_erro else ""
+    raise RuntimeError(f"o agente não concluiu em {MAX_VOLTAS} voltas: {pergunta}{motivo}")
