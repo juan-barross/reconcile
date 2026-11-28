@@ -1,7 +1,7 @@
 # Reconcile
 
-[![CI](https://github.com/juan-barross/Reconcile-/actions/workflows/ci.yml/badge.svg)](https://github.com/juan-barross/Reconcile-/actions/workflows/ci.yml)
-[![Resultado no dado real](https://github.com/juan-barross/Reconcile-/actions/workflows/resultado.yml/badge.svg)](https://github.com/juan-barross/Reconcile-/actions/workflows/resultado.yml)
+[![CI](https://github.com/juan-barross/reconcile/actions/workflows/ci.yml/badge.svg)](https://github.com/juan-barross/reconcile/actions/workflows/ci.yml)
+[![Resultado no dado real](https://github.com/juan-barross/reconcile/actions/workflows/resultado.yml/badge.svg)](https://github.com/juan-barross/reconcile/actions/workflows/resultado.yml)
 
 Marketing, vendas, financeiro e operação da Olist respondem à mesma pergunta com números diferentes. Este projeto reproduz a divergência com os dados reais da Olist, mede cada causa, monta uma camada única de métricas em dbt e MetricFlow e mostra que os testes pegam a divergência quando ela volta.
 
@@ -10,6 +10,8 @@ Março de 2018, "quantos lojistas conquistamos?":
 | marketing | vendas | operação | camada única |
 |---:|---:|---:|---:|
 | 167 | 147 | 25 | 147 contratados, 25 ativados |
+
+![Lojistas conquistados por mês, segundo cada área](docs/img/painel_lojistas.png)
 
 Marketing conta pela data do primeiro contato, vendas pela do contrato e operação pela primeira venda. A camada única dá um nome a cada número e registra a regra de data no [contrato de métricas](docs/contrato_de_metricas.md).
 
@@ -20,7 +22,7 @@ Sem instalar nada:
 - Clique no selo *Resultado no dado real* e abra a última execução. A cada push, o GitHub baixa a Olist, roda o pipeline, quebra a origem de propósito e publica o resultado na própria página.
 - Ou abra o projeto no navegador e rode `uv run reconcile tudo`:
 
-  [![Abrir no GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/juan-barross/Reconcile-?quickstart=1)
+  [![Abrir no GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/juan-barross/reconcile?quickstart=1)
 
 Ou leia as páginas geradas com o dado real:
 
@@ -40,20 +42,27 @@ Ou leia as páginas geradas com o dado real:
 - 47% dos lojistas contratados não vendem nada em 180 dias.
 - 23% dos contratos não têm canal registrado, e esse grupo é o que mais converte.
 
-O agente de IA respondeu às mesmas 48 perguntas em duas versões. A versão A escreve SQL no dado bruto e acertou 25 (52%). Errou onde as áreas também divergem: lojistas ativados, receita bruta e pedidos válidos. A versão B só usa as métricas do contrato e acertou as 48, gastando menos (US$ 0,55 contra US$ 0,84).
+O agente de IA respondeu às mesmas 48 perguntas em duas versões:
+
+| agente | ferramenta | acertos | custo |
+|---|---|---:|---:|
+| A | escreve SQL no dado bruto | 25 de 48 (52%) | US$ 0,84 |
+| B | só consulta as métricas do contrato | 48 de 48 | US$ 0,55 |
+
+A versão A errou onde as áreas também divergem: lojistas ativados, receita bruta e pedidos válidos.
 
 ## Rodar na sua máquina
 
 Precisa de Python 3.12 e [uv](https://docs.astral.sh/uv/). Não precisa de Docker, conta no Kaggle nem chave de API.
 
 ```bash
-git clone https://github.com/juan-barross/Reconcile-.git reconcile
+git clone https://github.com/juan-barross/reconcile.git reconcile
 cd reconcile
 uv sync
 uv run reconcile tudo
 ```
 
-`reconcile tudo` baixa a Olist (cerca de 45 MB), roda o dbt e gera os relatórios em `docs/`. Com `--amostra`, usa uma base sintética de 30 pedidos, sem rede, e grava em `data/amostra/`. Os testes rodam com `uv run pytest`.
+`reconcile tudo` baixa a Olist (cerca de 45 MB), roda o dbt e gera os relatórios em `docs/`. Com `--amostra`, usa uma base sintética de 30 pedidos, sem baixar a Olist (o `dbt deps` ainda busca os pacotes), e grava em `data/amostra/`. Os testes rodam com `uv run pytest`.
 
 | comando | o que faz |
 |---|---|
