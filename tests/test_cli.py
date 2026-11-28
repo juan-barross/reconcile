@@ -1,8 +1,9 @@
 import pytest
 from typer.testing import CliRunner
 
-from reconcile import caminhos, crescimento, veredito
+from reconcile import caminhos, crescimento, quebras, veredito
 from reconcile.cli import app
+from reconcile.quebras import Cenario, Resultado
 from reconcile.veredito import Checagem
 
 rodar = CliRunner().invoke
@@ -38,6 +39,16 @@ def test_auditar_na_amostra_escreve_o_relatorio(pasta_de_dados):
     for comando in ("baixar", "carregar", "auditar"):
         assert rodar(app, ["--amostra", comando]).exit_code == 0, comando
     assert "Checagens" in (pasta_de_dados / "auditoria.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(("falhas", "codigo"), [([("a", 1)], 0), ([], 1)])
+def test_quebrar_sai_com_erro_quando_o_teste_esperado_nao_pega(
+    falhas, codigo, pasta_de_dados, monkeypatch
+):
+    resultado = Resultado(Cenario("x", "y", esperado=["a"]), falhas)
+    monkeypatch.setattr(quebras, "gerar", lambda _, saida, __: (saida, [resultado]))
+
+    assert rodar(app, ["--amostra", "quebrar"]).exit_code == codigo
 
 
 def test_perguntar_recusa_versao_desconhecida():

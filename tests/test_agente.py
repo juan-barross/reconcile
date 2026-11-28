@@ -102,6 +102,20 @@ def test_versao_a_nao_sai_do_banco(consulta, db_amostra_staging):
     assert executar_sql(consulta, db_amostra_staging).startswith("erro")
 
 
+def test_versao_a_so_enxerga_o_raw(db_amostra_staging):
+    esquemas = "select distinct table_schema from information_schema.tables"
+
+    assert executar_sql(esquemas, db_amostra_staging) == '[["raw"]]'
+    assert executar_sql("use marts", db_amostra_staging).startswith("erro")
+
+
+def test_versao_a_avisa_quando_corta_o_resultado(db_amostra_staging):
+    linhas = json.loads(executar_sql("select * from range(60)", db_amostra_staging))
+
+    assert len(linhas) == agente.MAX_LINHAS + 1
+    assert "primeiras" in linhas[-1]
+
+
 def test_avaliacao_compara_as_versoes(db_amostra_staging, perguntas, tmp_path):
     total = len(CATALOGO) * len(MESES_DA_AMOSTRA)
     entradas = {p["pergunta"]: {"metrica": p["metrica"], "mes": p["mes"]} for p in perguntas}
@@ -125,15 +139,19 @@ def test_avaliacao_conta_a_resposta_errada(db_amostra_staging, perguntas):
     assert avaliacao.acertos(resultados[Versao.B]) == (total - 1, total)
 
 
-def test_agente_que_nao_conclui_levanta_erro(db_amostra_staging):
-    with pytest.raises(RuntimeError, match="não concluiu"):
-        agente.perguntar("Quantos leads?", Versao.B, db_amostra_staging, ClienteSemFim())
+def test_agente_que_nao_conclui_fica_sem_valor_e_guarda_os_tokens(db_amostra_staging):
+    resposta = agente.perguntar("Quantos leads?", Versao.B, db_amostra_staging, ClienteSemFim())
+
+    assert "não concluiu" in resposta.texto
+    assert resposta.valor is None
+    assert resposta.tokens_entrada == agente.MAX_VOLTAS
 
 
 def test_agente_que_nao_conclui_informa_o_ultimo_erro(db_amostra_staging):
     cliente = ClienteSemFim({"metrica": "inexistente", "mes": "2018-01"})
-    with pytest.raises(RuntimeError, match="métrica desconhecida: inexistente"):
-        agente.perguntar("Quantos leads?", Versao.B, db_amostra_staging, cliente)
+    resposta = agente.perguntar("Quantos leads?", Versao.B, db_amostra_staging, cliente)
+
+    assert "métrica desconhecida: inexistente" in resposta.texto
 
 
 def test_resposta_interrompida_nao_vira_valor(db_amostra_staging):

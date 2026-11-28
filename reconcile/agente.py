@@ -23,7 +23,6 @@ AJUSTES_DA_CONEXAO = (
     "SET threads=2",
     "SET lock_configuration=true",
 )
-ESQUEMAS_FECHADOS = re.compile(r'\b(staging|intermediate|marts)\b"?\s*\.', re.IGNORECASE)
 PREFIXO_ERRO = "erro: "
 
 
@@ -90,22 +89,27 @@ def _erro(motivo) -> str:
     return f"{PREFIXO_ERRO}{motivo}"
 
 
-def _conexao(db_path: Path) -> duckdb.DuckDBPyConnection:
-    con = base.ler(db_path)
-    for ajuste in AJUSTES_DA_CONEXAO:
-        con.execute(ajuste)
+def _so_raw(db_path: Path) -> duckdb.DuckDBPyConnection:
+    con = duckdb.connect()
+    con.execute(f"ATTACH '{db_path.as_posix()}' AS origem (READ_ONLY)")
+    con.execute("CREATE SCHEMA raw")
+    tabelas = con.execute(
+        "select table_name from information_schema.tables "
+        "where table_catalog = 'origem' and table_schema = 'raw'"
+    ).fetchall()
+    for (tabela,) in tabelas:
+        con.execute(f'CREATE TABLE raw."{tabela}" AS FROM origem.raw."{tabela}"')
+    con.execute("DETACH origem")
     return con
 
 
 def _sql(con: duckdb.DuckDBPyConnection, entrada: dict) -> str:
-    consulta = entrada["consulta"]
-    if ESQUEMAS_FECHADOS.search(consulta):
-        return _erro("só o esquema raw está disponível")
     try:
-        linhas = con.execute(consulta).fetchmany(MAX_LINHAS)
+        linhas = con.execute(entrada["consulta"]).fetchmany(MAX_LINHAS + 1)
     except duckdb.Error as erro:
         return _erro(erro)
-    return json.dumps(linhas, default=str, ensure_ascii=False)
+    corte = [f"só as {MAX_LINHAS} primeiras linhas"] if len(linhas) > MAX_LINHAS else []
+    return json.dumps(linhas[:MAX_LINHAS] + corte, default=str, ensure_ascii=False)
 
 
 def _metrica(con: duckdb.DuckDBPyConnection, entrada: dict) -> str:
@@ -117,12 +121,15 @@ def _metrica(con: duckdb.DuckDBPyConnection, entrada: dict) -> str:
         return _erro(erro)
 
 
-EXECUTORES = {Versao.A: _sql, Versao.B: _metrica}
+EXECUTORES = {Versao.A: (_so_raw, _sql), Versao.B: (base.ler, _metrica)}
 
 
 def executar(versao: Versao, entrada: dict, db_path: Path) -> str:
-    with _conexao(db_path) as con:
-        return EXECUTORES[versao](con, entrada)
+    conectar, responder = EXECUTORES[versao]
+    with conectar(db_path) as con:
+        for ajuste in AJUSTES_DA_CONEXAO:
+            con.execute(ajuste)
+        return responder(con, entrada)
 
 
 def _cliente():
@@ -174,4 +181,5 @@ def perguntar(pergunta: str, versao: Versao, db_path: Path, cliente=None) -> Res
         mensagens.append({"role": "assistant", "content": r.content})
         mensagens.append({"role": "user", "content": resultados})
     motivo = f" (último erro: {ultimo_erro})" if ultimo_erro else ""
-    raise RuntimeError(f"o agente não concluiu em {MAX_VOLTAS} voltas: {pergunta}{motivo}")
+    texto = f"o agente não concluiu em {MAX_VOLTAS} voltas: {pergunta}{motivo}"
+    return Resposta(texto, None, entrada, saida, "max_voltas")

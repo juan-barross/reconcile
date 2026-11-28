@@ -110,6 +110,8 @@ def cmd_quebrar(ctx: typer.Context) -> None:
         nome, falhas = resultado.cenario.nome, len(resultado.falhas)
         console.print(f"[{cor}]{nome}: {falhas} teste(s) falharam[/]")
     _feito("Relatório", saida)
+    if not all(resultado.se_comportou for resultado in resultados):
+        raise typer.Exit(1)
 
 
 @app.command("crescimento", help="Valor por lead, ativação e Growth Review.")
