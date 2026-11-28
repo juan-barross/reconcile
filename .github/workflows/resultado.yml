@@ -5,6 +5,13 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: resultado
+  cancel-in-progress: true
+
 jobs:
   resultado:
     runs-on: ubuntu-latest
