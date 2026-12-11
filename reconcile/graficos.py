@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from reconcile.base import pct
-from reconcile.valor_por_lead import JANELA, Estimativa, curva_km
+from reconcile.formato import pct
+from reconcile.valor_por_lead import JANELA, Estimativa, curva_kaplan_meier
 
 SUPERFICIE = "#fcfcfb"
 TEXTO = "#0b0b0b"
@@ -79,7 +79,7 @@ def ativacao_por_canal(tempos: dict, canais: list[str], saida: Path) -> None:
     fig, ax = eixos(altura=3.9)
     finais = []
     for cor, canal in zip(SERIES, canais, strict=False):
-        pontos = [(d, 1 - s) for d, s in curva_km(*tempos[canal]) if d <= JANELA]
+        pontos = [(d, 1 - s) for d, s in curva_kaplan_meier(*tempos[canal]) if d <= JANELA]
         xs = [d for d, _ in pontos] + [JANELA]
         ys = [f for _, f in pontos] + [pontos[-1][1]]
         ax.step(xs, ys, where="post", color=cor, lw=2)

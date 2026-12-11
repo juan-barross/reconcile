@@ -7,7 +7,7 @@ from pathlib import Path
 
 import duckdb
 
-from reconcile import base
+from reconcile import banco
 from reconcile.pontes import camada_unica
 from reconcile.semantica import CATALOGO
 
@@ -56,7 +56,7 @@ FERRAMENTAS = {
     Versao.B: {
         "name": "metrica",
         "description": "Devolve o valor oficial de uma métrica do contrato num mês. Métricas: "
-        + "; ".join(f"{k}: {v}" for k, v in DEFINICOES.items())
+        + "; ".join(f"{metrica}: {definicao}" for metrica, definicao in DEFINICOES.items())
         + ".",
         "input_schema": {
             "type": "object",
@@ -121,7 +121,7 @@ def _metrica(con: duckdb.DuckDBPyConnection, entrada: dict) -> str:
         return _erro(erro)
 
 
-EXECUTORES = {Versao.A: (_so_raw, _sql), Versao.B: (base.ler, _metrica)}
+EXECUTORES = {Versao.A: (_so_raw, _sql), Versao.B: (banco.ler, _metrica)}
 
 
 def executar(versao: Versao, entrada: dict, db_path: Path) -> str:
@@ -152,10 +152,10 @@ def _resultados_das_ferramentas(blocos, versao: Versao, db_path: Path) -> list[d
     ]
 
 
-def _resposta(r, tokens_entrada: int, tokens_saida: int) -> Resposta:
-    texto = "".join(b.text for b in r.content if b.type == "text")
-    valor = extrair_valor(texto) if r.stop_reason == "end_turn" else None
-    return Resposta(texto, valor, tokens_entrada, tokens_saida, r.stop_reason)
+def _resposta(mensagem, tokens_entrada: int, tokens_saida: int) -> Resposta:
+    texto = "".join(bloco.text for bloco in mensagem.content if bloco.type == "text")
+    valor = extrair_valor(texto) if mensagem.stop_reason == "end_turn" else None
+    return Resposta(texto, valor, tokens_entrada, tokens_saida, mensagem.stop_reason)
 
 
 def perguntar(pergunta: str, versao: Versao, db_path: Path, cliente=None) -> Resposta:
@@ -164,7 +164,7 @@ def perguntar(pergunta: str, versao: Versao, db_path: Path, cliente=None) -> Res
     entrada = saida = 0
     ultimo_erro = None
     for _ in range(MAX_VOLTAS):
-        r = cliente.messages.create(
+        mensagem = cliente.messages.create(
             model=MODELO,
             max_tokens=4096,
             system=SISTEMA,
@@ -172,13 +172,17 @@ def perguntar(pergunta: str, versao: Versao, db_path: Path, cliente=None) -> Res
             messages=mensagens,
             output_config={"effort": "low"},
         )
-        entrada, saida = entrada + r.usage.input_tokens, saida + r.usage.output_tokens
-        if r.stop_reason != "tool_use":
-            return _resposta(r, entrada, saida)
-        resultados = _resultados_das_ferramentas(r.content, versao, db_path)
-        erros = [x["content"] for x in resultados if x["content"].startswith(PREFIXO_ERRO)]
+        entrada, saida = entrada + mensagem.usage.input_tokens, saida + mensagem.usage.output_tokens
+        if mensagem.stop_reason != "tool_use":
+            return _resposta(mensagem, entrada, saida)
+        resultados = _resultados_das_ferramentas(mensagem.content, versao, db_path)
+        erros = [
+            resultado["content"]
+            for resultado in resultados
+            if resultado["content"].startswith(PREFIXO_ERRO)
+        ]
         ultimo_erro = erros[-1] if erros else ultimo_erro
-        mensagens.append({"role": "assistant", "content": r.content})
+        mensagens.append({"role": "assistant", "content": mensagem.content})
         mensagens.append({"role": "user", "content": resultados})
     motivo = f" (último erro: {ultimo_erro})" if ultimo_erro else ""
     texto = f"o agente não concluiu em {MAX_VOLTAS} voltas: {pergunta}{motivo}"

@@ -1,11 +1,5 @@
 import re
-from decimal import Decimal
-from pathlib import Path
 
-import duckdb
-import yaml
-
-PACOTE = Path(__file__).parent
 TRACO = "—"
 FORMATO_MES = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 ABREVIACOES_MES = [
@@ -24,48 +18,15 @@ ABREVIACOES_MES = [
 ]
 
 
-def ler(db_path: Path) -> duckdb.DuckDBPyConnection:
-    return duckdb.connect(str(db_path), read_only=True)
-
-
 def validar_mes(mes: str) -> None:
     if not FORMATO_MES.fullmatch(mes):
         raise ValueError(f"mês inválido: {mes!r}, use AAAA-MM")
 
 
-def sql(nome: str) -> str:
-    return (PACOTE / "sql" / f"{nome}.sql").read_text(encoding="utf-8")
-
-
-def dados(nome: str):
-    return yaml.safe_load((PACOTE / f"{nome}.yml").read_text(encoding="utf-8"))
-
-
-def _python(valor):
-    return float(valor) if isinstance(valor, Decimal) else valor
-
-
-def linha(con: duckdb.DuckDBPyConnection, nome: str, **params) -> dict:
-    cursor = con.execute(sql(nome), params)
-    colunas = [c[0] for c in cursor.description]
-    return {c: _python(v) for c, v in zip(colunas, cursor.fetchone(), strict=True)}
-
-
-def linhas(con: duckdb.DuckDBPyConnection, nome: str, **params) -> list[tuple]:
-    return [tuple(map(_python, t)) for t in con.execute(sql(nome), params).fetchall()]
-
-
-def escrever(saida: Path, modelo: str, /, **valores) -> Path:
-    texto = (PACOTE / "modelos" / f"{modelo}.md").read_text(encoding="utf-8")
-    saida.parent.mkdir(parents=True, exist_ok=True)
-    saida.write_text(texto.format(**valores), encoding="utf-8", newline="\n")
-    return saida
-
-
 def tabela(cabecalho: list[str], corpo: list[list], alinhar: str = "") -> str:
     alinhar = alinhar or "l" + "r" * (len(cabecalho) - 1)
-    regua = "|" + "|".join("---:" if a == "r" else "---" for a in alinhar) + "|"
-    linhas = ["| " + " | ".join(map(str, c)) + " |" for c in [cabecalho, *corpo]]
+    regua = "|" + "|".join("---:" if lado == "r" else "---" for lado in alinhar) + "|"
+    linhas = ["| " + " | ".join(map(str, celulas)) + " |" for celulas in [cabecalho, *corpo]]
     return "\n".join([linhas[0].replace("|  |", "| |"), regua, *linhas[1:]])
 
 

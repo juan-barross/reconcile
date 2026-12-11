@@ -1,33 +1,33 @@
 from pathlib import Path
 
-from reconcile import base, pontes
-from reconcile.base import numero, reais, reais_com_sinal
+from reconcile import arquivos, banco, formato, pontes
+from reconcile.formato import numero, reais, reais_com_sinal
 
 
 def _fracao(parte: float, todo: float) -> str:
-    return base.pct(parte / todo, 0) if todo else base.TRACO
+    return formato.pct(parte / todo, 0) if todo else formato.TRACO
 
 
-def _ponte_receita(p: dict) -> str:
+def _ponte_receita(ponte: dict) -> str:
     corpo = [
-        ["**vendas** (itens + frete, data da compra)", f"**{reais(p['vendas'])}**"],
-        *([nome, reais_com_sinal(v)] for nome, v in pontes.componentes(p) if v),
-        ["**financeiro** (pagamentos, data de aprovação)", f"**{reais(p['financeiro'])}**"],
+        ["**vendas** (itens + frete, data da compra)", f"**{reais(ponte['vendas'])}**"],
+        *([nome, reais_com_sinal(valor)] for nome, valor in pontes.componentes(ponte) if valor),
+        ["**financeiro** (pagamentos, data de aprovação)", f"**{reais(ponte['financeiro'])}**"],
     ]
-    return base.tabela(["", "R$"], corpo)
+    return formato.tabela(["", "R$"], corpo)
 
 
-def _resposta(respostas: dict, mes: str, area: str, pergunta: str, fmt=numero) -> str:
-    return fmt(pontes.total(respostas, area, pergunta, mes))
+def _resposta(respostas: dict, mes: str, area: str, pergunta: str, formatar=numero) -> str:
+    return formatar(pontes.total(respostas, area, pergunta, mes))
 
 
 def _pauta(respostas: dict, mes: str) -> str:
     perguntas = [("lojistas conquistados", numero), ("clientes novos", numero), ("receita", reais)]
     corpo = [
-        [pergunta, *(_resposta(respostas, mes, area, pergunta, fmt) for area in pontes.AREAS)]
-        for pergunta, fmt in perguntas
+        [pergunta, *(_resposta(respostas, mes, area, pergunta, formatar) for area in pontes.AREAS)]
+        for pergunta, formatar in perguntas
     ]
-    return base.tabela(["pergunta", "marketing", "vendas", "financeiro", "operação"], corpo)
+    return formato.tabela(["pergunta", "marketing", "vendas", "financeiro", "operação"], corpo)
 
 
 def _lojistas_mes(ponte: dict, rotulo: str) -> str:
@@ -56,7 +56,7 @@ def _lojistas_mes(ponte: dict, rotulo: str) -> str:
         ],
         ["**operação** (mês da primeira venda)", f"**{numero(ponte['operacao'])}**"],
     ]
-    return base.tabela(["", "lojistas"], corpo)
+    return formato.tabela(["", "lojistas"], corpo)
 
 
 def _lojistas_base(ponte: dict) -> str:
@@ -79,7 +79,7 @@ def _lojistas_base(ponte: dict) -> str:
             "operação não tinha como contar",
         ],
     ]
-    return base.tabela(["causa", "lojistas", "quem é afetado"], corpo, "lrl")
+    return formato.tabela(["causa", "lojistas", "quem é afetado"], corpo, "lrl")
 
 
 def _clientes(clientes: dict) -> str:
@@ -89,7 +89,7 @@ def _clientes(clientes: dict) -> str:
             numero(clientes["contados_a_mais"]),
         ]
     ]
-    return base.tabela(["causa", "clientes"], corpo)
+    return formato.tabela(["causa", "clientes"], corpo)
 
 
 def _camada_unica(oficial: dict, rotulo: str) -> str:
@@ -118,7 +118,7 @@ def _camada_unica(oficial: dict, rotulo: str) -> str:
         ),
         ("ticket médio", reais(oficial["ticket_medio"]), "receita bruta ÷ pedidos válidos"),
     ]
-    return base.tabela(["métrica", rotulo, "regra (ver contrato)"], corpo, "lrl")
+    return formato.tabela(["métrica", rotulo, "regra (ver contrato)"], corpo, "lrl")
 
 
 def _campos_lojistas(
@@ -163,7 +163,7 @@ def _campos_receita(receita: dict, receita_do_mes: dict) -> dict:
 
 
 def gerar(db_path: Path, saida: Path, mes: str) -> Path:
-    with base.ler(db_path) as con:
+    with banco.ler(db_path) as con:
         respostas = pontes.respostas(con)
         lojistas = pontes.ponte_lojistas(con)
         lojistas_do_mes = pontes.ponte_lojistas_mes(con, mes)
@@ -171,8 +171,8 @@ def gerar(db_path: Path, saida: Path, mes: str) -> Path:
         receita = pontes.ponte_receita(con)
         receita_do_mes = pontes.ponte_receita(con, mes)
         oficial = pontes.camada_unica(con, mes)
-    rotulo = base.mes_extenso(mes)
-    return base.escrever(
+    rotulo = formato.mes_extenso(mes)
+    return arquivos.escrever(
         saida,
         "a_reuniao",
         mes=rotulo,

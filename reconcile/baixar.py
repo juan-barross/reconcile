@@ -8,7 +8,8 @@ def baixar(destino: Path) -> list[Path]:
     import kagglehub
 
     destino.mkdir(parents=True, exist_ok=True)
-    pastas = {ds: Path(kagglehub.dataset_download(ds)) for ds in {f.dataset for f in FONTES}}
+    datasets = {fonte.dataset for fonte in FONTES}
+    pastas = {dataset: Path(kagglehub.dataset_download(dataset)) for dataset in datasets}
 
     copiados = []
     for fonte in FONTES:

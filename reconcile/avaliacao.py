@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from reconcile import base
+from reconcile import arquivos, banco, formato
 from reconcile.agente import MODELO, Versao, perguntar
 from reconcile.caminhos import RAIZ
 from reconcile.pontes import camada_unica, tem_dados
@@ -30,7 +30,7 @@ CABECALHO = ["versão", "acesso", "consistentes", "tokens (entrada / saída)", "
 
 
 def gerar_perguntas(db_path: Path, saida: Path = PERGUNTAS) -> Path:
-    with base.ler(db_path) as con:
+    with banco.ler(db_path) as con:
         meses = {mes: nome for mes, nome in MESES_AVALIADOS.items() if tem_dados(con, mes)}
         oficial = {mes: camada_unica(con, mes) for mes in meses}
     perguntas = [
@@ -44,7 +44,7 @@ def gerar_perguntas(db_path: Path, saida: Path = PERGUNTAS) -> Path:
         for metrica, texto in ENUNCIADOS.items()
     ]
     saida.parent.mkdir(parents=True, exist_ok=True)
-    linhas = (json.dumps(p, ensure_ascii=False) for p in perguntas)
+    linhas = (json.dumps(pergunta, ensure_ascii=False) for pergunta in perguntas)
     saida.write_text("\n".join(linhas) + "\n", encoding="utf-8", newline="\n")
     return saida
 
@@ -75,36 +75,40 @@ def acertos(respostas: list, metrica: str | None = None) -> tuple[int, int]:
 def _custo(modelo: str, entrada: int, saida: int) -> str:
     nome = modelo.removeprefix("anthropic/").replace(".", "-")
     if nome not in PRECO_POR_MILHAO:
-        return base.TRACO
+        return formato.TRACO
     preco_entrada, preco_saida = PRECO_POR_MILHAO[nome]
-    return f"US$ {base.numero((entrada * preco_entrada + saida * preco_saida) / 1e6, 2)}"
+    return f"US$ {formato.numero((entrada * preco_entrada + saida * preco_saida) / 1e6, 2)}"
 
 
 def _resumo(versao: Versao, respostas: list, modelo: str) -> list[str]:
     certos, total = acertos(respostas)
-    entrada = sum(r.tokens_entrada for _, r in respostas)
-    saida = sum(r.tokens_saida for _, r in respostas)
+    entrada = sum(resposta.tokens_entrada for _, resposta in respostas)
+    saida = sum(resposta.tokens_saida for _, resposta in respostas)
     return [
         versao,
         ACESSO[versao],
-        f"{certos} de {total} ({base.pct(certos / total, 0)})",
-        f"{base.numero(entrada)} / {base.numero(saida)}",
+        f"{certos} de {total} ({formato.pct(certos / total, 0)})",
+        f"{formato.numero(entrada)} / {formato.numero(saida)}",
         _custo(modelo, entrada, saida),
     ]
 
 
 def para_markdown(resultados: dict, modelo: str, saida: Path) -> Path:
-    resumo = [_resumo(v, respostas, modelo) for v, respostas in resultados.items()]
+    resumo = [_resumo(versao, respostas, modelo) for versao, respostas in resultados.items()]
     por_metrica = [
-        [m, *("{} de {}".format(*acertos(r, m)) for r in resultados.values())] for m in ENUNCIADOS
+        [
+            metrica,
+            *("{} de {}".format(*acertos(respostas, metrica)) for respostas in resultados.values()),
+        ]
+        for metrica in ENUNCIADOS
     ]
-    return base.escrever(
+    return arquivos.escrever(
         saida,
         "agente",
         modelo=modelo,
         n=len(next(iter(resultados.values()))),
-        resumo=base.tabela(CABECALHO, resumo, "llrrr"),
-        por_metrica=base.tabela(["métrica", *resultados], por_metrica),
+        resumo=formato.tabela(CABECALHO, resumo, "llrrr"),
+        por_metrica=formato.tabela(["métrica", *resultados], por_metrica),
     )
 
 

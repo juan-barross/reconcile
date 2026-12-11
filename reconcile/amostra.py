@@ -87,47 +87,54 @@ ORIGENS_DOS_LEADS = [
 PERFIL_DO_LOJISTA = ["health_beauty", "online_medium", "cat", "", "", "", "reseller", "", "0.0"]
 CONTRATOS_FECHADOS = [(1, "s1", 10), (2, "s2", 12), (3, "s5", 30), (4, "s6", 40)]
 
-FMT = "%Y-%m-%d %H:%M:%S"
+FORMATO_DATA_HORA = "%Y-%m-%d %H:%M:%S"
 
 
-def _ts(d: datetime | None) -> str:
-    return d.strftime(FMT) if d else ""
+def _data_hora(momento: datetime | None) -> str:
+    return momento.strftime(FORMATO_DATA_HORA) if momento else ""
 
 
-def _dia(d: datetime) -> str:
-    return d.strftime("%Y-%m-%d 00:00:00")
+def _dia(momento: datetime) -> str:
+    return momento.strftime("%Y-%m-%d 00:00:00")
 
 
-def _catalogo(t: dict) -> None:
-    t["product_category_translation"] += [
+def _catalogo(tabelas: dict) -> None:
+    tabelas["product_category_translation"] += [
         ["beleza_saude", "health_beauty"],
         ["esporte_lazer", "sports_leisure"],
         ["informatica_acessorios", "computers_accessories"],
     ]
     categorias = ["beleza_saude", "esporte_lazer", "informatica_acessorios", "beleza_saude", ""]
     for i, categoria in enumerate(categorias, 1):
-        t["products"].append([f"p{i}", categoria, "40", "300", "2", "500", "20", "10", "15"])
+        tabelas["products"].append([f"p{i}", categoria, "40", "300", "2", "500", "20", "10", "15"])
     for i in range(1, N_LOJISTAS + 1):
-        t["sellers"].append([f"s{i}", f"0{i}000", "sao paulo", "SP"])
-        t["geolocation"].append([f"0{i}000", "-23.5", "-46.6", "sao paulo", "SP"])
+        tabelas["sellers"].append([f"s{i}", f"0{i}000", "sao paulo", "SP"])
+        tabelas["geolocation"].append([f"0{i}000", "-23.5", "-46.6", "sao paulo", "SP"])
 
 
-def _funil(t: dict) -> None:
+def _funil(tabelas: dict) -> None:
     for i, origem in enumerate(ORIGENS_DOS_LEADS, 1):
         contato = (INICIO_FUNIL + timedelta(days=7 * i)).date().isoformat()
-        t["marketing_qualified_leads"].append([f"m{i:02d}", contato, f"lp{i % 3}", origem])
+        tabelas["marketing_qualified_leads"].append([f"m{i:02d}", contato, f"lp{i % 3}", origem])
 
-    for n, seller, dias in CONTRATOS_FECHADOS:
-        fechado = INICIO_FUNIL + timedelta(days=7 * n + dias, hours=14)
-        t["closed_deals"].append(
-            [f"m{n:02d}", seller, "sdr1", "sr1", _ts(fechado), *PERFIL_DO_LOJISTA]
+    for numero_do_lead, seller, dias in CONTRATOS_FECHADOS:
+        fechado = INICIO_FUNIL + timedelta(days=7 * numero_do_lead + dias, hours=14)
+        tabelas["closed_deals"].append(
+            [
+                f"m{numero_do_lead:02d}",
+                seller,
+                "sdr1",
+                "sr1",
+                _data_hora(fechado),
+                *PERFIL_DO_LOJISTA,
+            ]
         )
 
 
-def _clientes(t: dict) -> None:
+def _clientes(tabelas: dict) -> None:
     for i in range(1, N_PEDIDOS + 1):
         pessoa = i - 20 if i in CLIENTES_QUE_VOLTAM else i
-        t["customers"].append([f"c{i:02d}", f"u{pessoa:02d}", "01000", "sao paulo", "SP"])
+        tabelas["customers"].append([f"c{i:02d}", f"u{pessoa:02d}", "01000", "sao paulo", "SP"])
 
 
 def _pagamentos(pedido: str, i: int, total: float) -> list[list[str]]:
@@ -169,7 +176,7 @@ def _pedido(i: int) -> list[str]:
         envio = entrega = None
     aprovacao = compra + timedelta(hours=HORAS_ATE_APROVACAO)
     estimada = _dia(compra + timedelta(days=DIAS_ATE_ESTIMATIVA))
-    datas = map(_ts, [compra, aprovacao, envio, entrega])
+    datas = map(_data_hora, [compra, aprovacao, envio, entrega])
     return [_codigo(i), f"c{i:02d}", status, *datas, estimada]
 
 
@@ -187,7 +194,7 @@ def _quantidade_de_itens(i: int) -> int:
 
 def _itens(i: int, pedido: str, compra: datetime) -> tuple[list[list[str]], float]:
     preco, frete = _preco_e_frete(i)
-    limite = _ts(compra + timedelta(days=DIAS_ATE_LIMITE_DE_ENVIO))
+    limite = _data_hora(compra + timedelta(days=DIAS_ATE_LIMITE_DE_ENVIO))
     itens = range(1, _quantidade_de_itens(i) + 1)
     linhas = [
         [
@@ -207,19 +214,19 @@ def _itens(i: int, pedido: str, compra: datetime) -> tuple[list[list[str]], floa
 def _avaliacao(i: int, pedido: str, compra: datetime) -> list[str]:
     review = REVIEW_REPETIDO if i in PEDIDOS_COM_REVIEW_REPETIDO else f"r{i:02d}"
     criada = _dia(compra + timedelta(days=DIAS_ATE_AVALIACAO))
-    respondida = _ts(compra + timedelta(days=DIAS_ATE_RESPOSTA))
+    respondida = _data_hora(compra + timedelta(days=DIAS_ATE_RESPOSTA))
     return [review, pedido, str(i % N_NOTAS + 1), "", "", criada, respondida]
 
 
-def _pedidos(t: dict) -> None:
+def _pedidos(tabelas: dict) -> None:
     for i in range(1, N_PEDIDOS + 1):
         pedido, compra = _codigo(i), _compra(i)
         itens, total = _itens(i, pedido, compra)
-        t["orders"].append(_pedido(i))
-        t["order_items"] += itens
-        t["order_payments"] += _pagamentos(pedido, i, total)
+        tabelas["orders"].append(_pedido(i))
+        tabelas["order_items"] += itens
+        tabelas["order_payments"] += _pagamentos(pedido, i, total)
         if _status(i) == "delivered":
-            t["order_reviews"].append(_avaliacao(i, pedido, compra))
+            tabelas["order_reviews"].append(_avaliacao(i, pedido, compra))
 
 
 def gerar() -> dict[str, list[list[str]]]:

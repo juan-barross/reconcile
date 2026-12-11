@@ -7,7 +7,7 @@ from pathlib import Path
 
 import duckdb
 
-from reconcile import base, projeto_dbt
+from reconcile import arquivos, formato, projeto_dbt
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class Resultado:
         return self.testes_que_falharam == esperado if esperado else not self.falhas
 
 
-CENARIOS = [Cenario(**dados) for dados in base.dados("quebras")]
+CENARIOS = [Cenario(**dados) for dados in arquivos.dados("quebras")]
 
 
 def _preparar(cenario: Cenario, db: Path, projeto: Path) -> None:
@@ -86,17 +86,20 @@ def rodar(cenario: Cenario, db_origem: Path) -> list[tuple[str, int]]:
 
 
 def _falhas(falhas: list[tuple[str, int]]) -> str:
-    def linhas(q: int) -> str:
-        return f" ({base.numero(q)} {'linha' if q == 1 else 'linhas'})" if q else ""
+    def linhas(quantidade: int) -> str:
+        if not quantidade:
+            return ""
+        return f" ({formato.numero(quantidade)} {'linha' if quantidade == 1 else 'linhas'})"
 
-    return "<br>".join(f"`{teste}`{linhas(q)}" for teste, q in falhas) or "nenhum"
+    return "<br>".join(f"`{teste}`{linhas(quantidade)}" for teste, quantidade in falhas) or "nenhum"
 
 
 def gerar(db_origem: Path, saida: Path, descricao: str) -> tuple[Path, list[Resultado]]:
-    resultados = [Resultado(c, rodar(c, db_origem)) for c in CENARIOS]
+    resultados = [Resultado(cenario, rodar(cenario, db_origem)) for cenario in CENARIOS]
     corpo = [
-        [f"**{r.cenario.nome}**", r.cenario.o_que_mudou, _falhas(r.falhas)] for r in resultados
+        [f"**{resultado.cenario.nome}**", resultado.cenario.o_que_mudou, _falhas(resultado.falhas)]
+        for resultado in resultados
     ]
-    tabela = base.tabela(["cenário", "o que mudou", "testes que falharam"], corpo, "lll")
+    tabela = formato.tabela(["cenário", "o que mudou", "testes que falharam"], corpo, "lll")
     hoje = date.today().isoformat()
-    return base.escrever(saida, "quebras", data=hoje, base=descricao, tabela=tabela), resultados
+    return arquivos.escrever(saida, "quebras", data=hoje, base=descricao, tabela=tabela), resultados

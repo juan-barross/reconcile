@@ -16,11 +16,11 @@ class Carga:
 
 
 def _sha256(caminho: Path) -> str:
-    h = hashlib.sha256()
-    with caminho.open("rb") as f:
-        while bloco := f.read(1 << 20):
-            h.update(bloco)
-    return h.hexdigest()
+    resumo = hashlib.sha256()
+    with caminho.open("rb") as arquivo:
+        while bloco := arquivo.read(1 << 20):
+            resumo.update(bloco)
+    return resumo.hexdigest()
 
 
 def carregar_fonte(con: duckdb.DuckDBPyConnection, fonte: Fonte, csv_dir: Path) -> Carga:
@@ -53,9 +53,9 @@ def carregar(csv_dir: Path, db_path: Path) -> list[Carga]:
             )
             """
         )
-        cargas = [carregar_fonte(con, f, csv_dir) for f in FONTES]
+        cargas = [carregar_fonte(con, fonte, csv_dir) for fonte in FONTES]
         con.executemany(
             "insert into raw._cargas (tabela, arquivo, linhas, sha256) values (?, ?, ?, ?)",
-            [(c.tabela, c.arquivo, c.linhas, c.sha256) for c in cargas],
+            [(carga.tabela, carga.arquivo, carga.linhas, carga.sha256) for carga in cargas],
         )
     return cargas

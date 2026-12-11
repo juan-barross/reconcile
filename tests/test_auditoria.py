@@ -2,7 +2,7 @@ import csv
 
 import pytest
 
-from reconcile import amostra, base
+from reconcile import amostra, banco
 from reconcile.auditoria import CHECAGENS, auditar, rodar
 from reconcile.caminhos import DATA_DIR, FONTES
 
@@ -11,7 +11,7 @@ CSV_REAL = DATA_DIR / "csv"
 
 
 def test_auditoria_acha_cada_anomalia_plantada_e_mais_nada(db_amostra):
-    with base.ler(db_amostra) as con:
+    with banco.ler(db_amostra) as con:
         resultados = {c["nome"]: n for c, n in rodar(con)}
     esperado = {c["nome"]: 0 for c in CHECAGENS} | DERIVADAS_DAS_PLANTADAS | amostra.PLANTADAS
     assert resultados == esperado

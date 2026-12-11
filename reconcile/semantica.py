@@ -3,9 +3,9 @@ import csv
 import tempfile
 from pathlib import Path
 
-from reconcile import base, projeto_dbt
+from reconcile import arquivos, formato, projeto_dbt
 
-CATALOGO = base.dados("metricas")
+CATALOGO = arquivos.dados("metricas")
 METRICAS = tuple(metrica["nome"] for metrica in CATALOGO)
 
 
@@ -23,17 +23,19 @@ def consultar(
 
     with tempfile.TemporaryDirectory() as tmp:
         saida = Path(tmp) / "mf.csv"
-        r = projeto_dbt.mf(db_path, *args, "--csv", str(saida))
-        if r.returncode != 0:
-            raise RuntimeError(f"mf query falhou:\n{r.stdout[-2000:]}\n{r.stderr[-2000:]}")
+        processo = projeto_dbt.mf(db_path, *args, "--csv", str(saida))
+        if processo.returncode != 0:
+            raise RuntimeError(
+                f"mf query falhou:\n{processo.stdout[-2000:]}\n{processo.stderr[-2000:]}"
+            )
         if not saida.exists():
             return []
-        with saida.open(encoding="utf-8") as f:
-            return list(csv.DictReader(f))
+        with saida.open(encoding="utf-8") as arquivo:
+            return list(csv.DictReader(arquivo))
 
 
 def por_mes(db_path: Path, mes: str) -> dict[str, float | None]:
-    base.validar_mes(mes)
+    formato.validar_mes(mes)
     linhas = [
         linha
         for linha in consultar(db_path, METRICAS, mes)
@@ -43,5 +45,7 @@ def por_mes(db_path: Path, mes: str) -> dict[str, float | None]:
         raise ValueError(f"mês sem dados: {mes}")
     valores = dict.fromkeys(METRICAS)
     for linha in linhas:
-        valores.update({m: float(linha[m]) for m in METRICAS if linha.get(m)})
+        valores.update(
+            {metrica: float(linha[metrica]) for metrica in METRICAS if linha.get(metrica)}
+        )
     return valores

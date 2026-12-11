@@ -1,8 +1,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from reconcile import base, pontes
-from reconcile.base import numero, reais
+from reconcile import arquivos, banco, formato, pontes
+from reconcile.formato import numero, reais
 
 
 @dataclass(frozen=True)
@@ -13,7 +13,7 @@ class Checagem:
 
 
 def checagens(db_path: Path, mes: str) -> list[Checagem]:
-    with base.ler(db_path) as con:
+    with banco.ler(db_path) as con:
         lojistas = pontes.ponte_lojistas_mes(con, mes)
         receita = pontes.ponte_receita(con, mes)
         oficial = pontes.camada_unica(con, mes)
@@ -38,10 +38,13 @@ def checagens(db_path: Path, mes: str) -> list[Checagem]:
 
 
 def escrever(resultado: list[Checagem], saida: Path, mes: str) -> Path:
-    corpo = [[c.nome, c.valores, "sim" if c.fecha else "**não**"] for c in resultado]
-    return base.escrever(
+    corpo = [
+        [checagem.nome, checagem.valores, "sim" if checagem.fecha else "**não**"]
+        for checagem in resultado
+    ]
+    return arquivos.escrever(
         saida,
         "veredito",
-        mes=base.mes_extenso(mes),
-        tabela=base.tabela(["checagem", "números", "a ponte fecha?"], corpo, "lll"),
+        mes=formato.mes_extenso(mes),
+        tabela=formato.tabela(["checagem", "números", "a ponte fecha?"], corpo, "lll"),
     )

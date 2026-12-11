@@ -18,8 +18,8 @@ from reconcile import (
 from reconcile import baixar as kaggle
 from reconcile import carregar as carga
 from reconcile.agente import Versao
-from reconcile.base import numero
 from reconcile.caminhos import Caminhos, caminhos_amostra, caminhos_reais
+from reconcile.formato import numero
 
 app = typer.Typer(help="Por que as áreas da Olist têm números diferentes.", no_args_is_help=True)
 console = Console()
@@ -28,7 +28,7 @@ OPCAO_MES = typer.Option(MES, help="Mês no formato AAAA-MM.")
 OPCAO_VERSAO = typer.Option(Versao.B, case_sensitive=False)
 
 
-def _feito(o_que: str, onde) -> None:
+def avisar_pronto(o_que: str, onde) -> None:
     console.print(f"[green]{o_que} em {onde}[/]")
 
 
@@ -42,23 +42,25 @@ def main(
 
 @app.command("baixar", help="Baixa os CSVs da Olist (ou gera a amostra sintética).")
 def cmd_baixar(ctx: typer.Context) -> None:
-    c: Caminhos = ctx.obj
-    obter = amostra.escrever if c.amostra else kaggle.baixar
-    _feito(f"{len(obter(c.csv_dir))} CSVs", c.csv_dir)
+    caminhos: Caminhos = ctx.obj
+    obter = amostra.escrever if caminhos.amostra else kaggle.baixar
+    avisar_pronto(f"{len(obter(caminhos.csv_dir))} CSVs", caminhos.csv_dir)
 
 
 @app.command("carregar", help="Carrega os CSVs no esquema raw do DuckDB.")
 def cmd_carregar(ctx: typer.Context) -> None:
-    c: Caminhos = ctx.obj
-    tabela = Table("tabela raw", "linhas", title=f"Carga em {c.db_path}")
-    for item in carga.carregar(c.csv_dir, c.db_path):
+    caminhos: Caminhos = ctx.obj
+    tabela = Table("tabela raw", "linhas", title=f"Carga em {caminhos.db_path}")
+    for item in carga.carregar(caminhos.csv_dir, caminhos.db_path):
         tabela.add_row(item.tabela, numero(item.linhas))
     console.print(tabela)
 
 
 @app.command("auditar", help="Checa chaves, órfãos e datas da camada raw.")
 def cmd_auditar(ctx: typer.Context) -> None:
-    _feito("Auditoria", auditoria.auditar(ctx.obj.db_path, ctx.obj.docs_dir / "auditoria.md"))
+    avisar_pronto(
+        "Auditoria", auditoria.auditar(ctx.obj.db_path, ctx.obj.docs_dir / "auditoria.md")
+    )
 
 
 @app.command("dbt", help="Roda dbt build: modelos e testes.")
@@ -72,7 +74,7 @@ def cmd_dbt(ctx: typer.Context) -> None:
     except FileNotFoundError:
         console.print("[red]dbt build não gerou run_results.json nesta execução[/]")
         raise typer.Exit(1) from None
-    passaram = sum(r["status"] in ("success", "pass") for r in resultados)
+    passaram = sum(resultado["status"] in ("success", "pass") for resultado in resultados)
     cor = "green" if codigo == 0 else "red"
     console.print(f"[{cor}]dbt build: {passaram} de {len(resultados)} passaram[/]")
     if codigo != 0:
@@ -81,13 +83,15 @@ def cmd_dbt(ctx: typer.Context) -> None:
 
 @app.command("reuniao", help="A resposta de cada área e as pontes entre elas.")
 def cmd_reuniao(ctx: typer.Context, mes: str = OPCAO_MES) -> None:
-    c: Caminhos = ctx.obj
-    _feito("Reunião", reuniao.gerar(c.db_path, c.docs_dir / "a_reuniao.md", mes))
+    caminhos: Caminhos = ctx.obj
+    avisar_pronto(
+        "Reunião", reuniao.gerar(caminhos.db_path, caminhos.docs_dir / "a_reuniao.md", mes)
+    )
 
 
 @app.command("painel", help="As métricas do contrato, mês a mês.")
 def cmd_painel(ctx: typer.Context) -> None:
-    _feito("Painel", painel.gerar(ctx.obj.db_path, ctx.obj.docs_dir))
+    avisar_pronto("Painel", painel.gerar(ctx.obj.db_path, ctx.obj.docs_dir))
 
 
 @app.command("metricas", help="As métricas do contrato pelo MetricFlow.")
@@ -100,23 +104,23 @@ def cmd_metricas(ctx: typer.Context, mes: str = OPCAO_MES) -> None:
 
 @app.command("quebrar", help="Reintroduz cada divergência numa cópia e mostra o teste que a pega.")
 def cmd_quebrar(ctx: typer.Context) -> None:
-    c: Caminhos = ctx.obj
-    origem = "a amostra sintética" if c.amostra else "o dado real da Olist"
+    caminhos: Caminhos = ctx.obj
+    origem = "a amostra sintética" if caminhos.amostra else "o dado real da Olist"
     saida, resultados = quebras.gerar(
-        c.db_path, c.docs_dir / "o_dia_que_mexeram_na_origem.md", origem
+        caminhos.db_path, caminhos.docs_dir / "o_dia_que_mexeram_na_origem.md", origem
     )
     for resultado in resultados:
         cor = "green" if resultado.se_comportou else "red"
         nome, falhas = resultado.cenario.nome, len(resultado.falhas)
         console.print(f"[{cor}]{nome}: {falhas} teste(s) falharam[/]")
-    _feito("Relatório", saida)
+    avisar_pronto("Relatório", saida)
     if not all(resultado.se_comportou for resultado in resultados):
         raise typer.Exit(1)
 
 
 @app.command("crescimento", help="Valor por lead, ativação e Growth Review.")
 def cmd_crescimento(ctx: typer.Context) -> None:
-    _feito("Growth Review", crescimento.gerar(ctx.obj.db_path, ctx.obj.docs_dir))
+    avisar_pronto("Growth Review", crescimento.gerar(ctx.obj.db_path, ctx.obj.docs_dir))
 
 
 @app.command("perguntar", help="Pergunta ao agente (A: SQL no raw; B: métricas do contrato).")
@@ -130,26 +134,28 @@ def cmd_perguntar(
 
 @app.command("avaliar", help="Avalia as versões A e B do agente contra o painel (pede chave).")
 def cmd_avaliar(ctx: typer.Context) -> None:
-    c: Caminhos = ctx.obj
-    _feito("Avaliação", avaliacao.gerar_relatorio(c.db_path, c.docs_dir / "agente.md"))
+    caminhos: Caminhos = ctx.obj
+    avisar_pronto(
+        "Avaliação", avaliacao.gerar_relatorio(caminhos.db_path, caminhos.docs_dir / "agente.md")
+    )
 
 
 @app.command("gerar-perguntas", help="Gera as perguntas da avaliação a partir da camada única.")
 def cmd_gerar_perguntas(ctx: typer.Context) -> None:
-    _feito("Perguntas", avaliacao.gerar_perguntas(ctx.obj.db_path))
+    avisar_pronto("Perguntas", avaliacao.gerar_perguntas(ctx.obj.db_path))
 
 
 @app.command("veredito", help="Confere se as pontes entre as áreas fecham.")
 def cmd_veredito(ctx: typer.Context, mes: str = OPCAO_MES) -> None:
-    c: Caminhos = ctx.obj
-    resultado = veredito.checagens(c.db_path, mes)
+    caminhos: Caminhos = ctx.obj
+    resultado = veredito.checagens(caminhos.db_path, mes)
     tabela = Table("checagem", "números", "fecha?", title=f"Veredito de {mes}")
     for checagem in resultado:
         tabela.add_row(
             checagem.nome, checagem.valores, "[green]sim[/]" if checagem.fecha else "[red]não[/]"
         )
     console.print(tabela)
-    _feito("Veredito", veredito.escrever(resultado, c.docs_dir / "veredito.md", mes))
+    avisar_pronto("Veredito", veredito.escrever(resultado, caminhos.docs_dir / "veredito.md", mes))
     if not all(checagem.fecha for checagem in resultado):
         raise typer.Exit(1)
 

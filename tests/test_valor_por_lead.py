@@ -3,10 +3,10 @@ import pytest
 
 from reconcile.valor_por_lead import (
     Canal,
+    ativados_ate,
     encolher_medias,
     encolher_proporcoes,
     estimar,
-    kaplan_meier,
     receita_media_geral,
 )
 
@@ -32,10 +32,10 @@ def amostras_de_receita():
     return [rng.exponential(100, size=k) for k in (3, 5, 8, 40, 60, 300)]
 
 
-def test_kaplan_meier_confere_com_a_conta_a_mao():
+def test_ativados_ate_confere_com_a_conta_a_mao():
     tempos = np.array([10, 15, 20, 30, 40], dtype=float)
     eventos = np.array([True, False, True, False, False])
-    ativado = kaplan_meier(tempos, eventos, (5, 10, 25))
+    ativado = ativados_ate(tempos, eventos, (5, 10, 25))
     assert ativado[5] == pytest.approx(0.0)
     assert ativado[10] == pytest.approx(0.2)
     assert ativado[25] == pytest.approx(1 - 0.8 * 2 / 3)

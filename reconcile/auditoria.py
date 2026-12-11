@@ -3,9 +3,9 @@ from pathlib import Path
 
 import duckdb
 
-from reconcile import base
+from reconcile import arquivos, banco, formato
 
-CHECAGENS = base.dados("auditoria")
+CHECAGENS = arquivos.dados("auditoria")
 ULTIMA_CARGA = (
     "select tabela, linhas from raw._cargas qualify row_number() over "
     "(partition by tabela order by carregado_em desc) = 1 order by tabela"
@@ -13,18 +13,26 @@ ULTIMA_CARGA = (
 
 
 def rodar(con: duckdb.DuckDBPyConnection) -> list[tuple[dict, int]]:
-    return [(c, con.execute(c["sql"]).fetchone()[0]) for c in CHECAGENS]
+    return [(checagem, con.execute(checagem["sql"]).fetchone()[0]) for checagem in CHECAGENS]
 
 
 def auditar(db_path: Path, saida: Path) -> Path:
-    with base.ler(db_path) as con:
+    with banco.ler(db_path) as con:
         cargas = con.execute(ULTIMA_CARGA).fetchall()
         resultados = rodar(con)
-    checagens = [[c["categoria"], c["nome"], base.numero(v), c["leitura"]] for c, v in resultados]
-    return base.escrever(
+    checagens = [
+        [checagem["categoria"], checagem["nome"], formato.numero(valor), checagem["leitura"]]
+        for checagem, valor in resultados
+    ]
+    return arquivos.escrever(
         saida,
         "auditoria",
         data=date.today().isoformat(),
-        tabelas=base.tabela(["tabela", "linhas"], [[f"`{t}`", base.numero(q)] for t, q in cargas]),
-        checagens=base.tabela(["categoria", "checagem", "resultado", "leitura"], checagens, "llrl"),
+        tabelas=formato.tabela(
+            ["tabela", "linhas"],
+            [[f"`{tabela}`", formato.numero(quantidade)] for tabela, quantidade in cargas],
+        ),
+        checagens=formato.tabela(
+            ["categoria", "checagem", "resultado", "leitura"], checagens, "llrl"
+        ),
     )

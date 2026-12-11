@@ -1,6 +1,6 @@
 import duckdb
 
-from reconcile import base
+from reconcile import banco, formato
 from reconcile.caminhos import RAIZ
 
 TOLERANCIA_REAIS = 0.005
@@ -18,18 +18,29 @@ Respostas = dict[tuple[str, str, str], float]
 
 
 def respostas(con: duckdb.DuckDBPyConnection) -> Respostas:
-    consultas = [(RAIZ / "departamentos" / f"{a}.sql").read_text(encoding="utf-8") for a in AREAS]
-    return {(a, p, m): float(v) for q in consultas for a, p, m, v in con.execute(q).fetchall()}
+    consultas = [
+        (RAIZ / "departamentos" / f"{area}.sql").read_text(encoding="utf-8") for area in AREAS
+    ]
+    return {
+        (area, pergunta, mes): float(valor)
+        for consulta in consultas
+        for area, pergunta, mes, valor in con.execute(consulta).fetchall()
+    }
 
 
-def total(r: Respostas, area: str, pergunta: str, mes: str | None = None) -> float | None:
-    valores = [v for (a, p, m), v in r.items() if (a, p) == (area, pergunta) and mes in (None, m)]
+def total(respostas: Respostas, area: str, pergunta: str, mes: str | None = None) -> float | None:
+    valores = [
+        valor
+        for (area_da_resposta, pergunta_da_resposta, mes_da_resposta), valor in respostas.items()
+        if (area_da_resposta, pergunta_da_resposta) == (area, pergunta)
+        and mes in (None, mes_da_resposta)
+    ]
     return sum(valores) if valores else None
 
 
 def tem_dados(con: duckdb.DuckDBPyConnection, mes: str) -> bool:
-    base.validar_mes(mes)
-    return base.linha(con, "mes_com_dados", mes=mes)["tem"]
+    formato.validar_mes(mes)
+    return banco.linha(con, "mes_com_dados", mes=mes)["tem"]
 
 
 def exigir_mes_com_dados(con: duckdb.DuckDBPyConnection, mes: str) -> None:
@@ -40,42 +51,45 @@ def exigir_mes_com_dados(con: duckdb.DuckDBPyConnection, mes: str) -> None:
 def ponte_receita(con: duckdb.DuckDBPyConnection, mes: str | None = None) -> dict:
     if mes:
         exigir_mes_com_dados(con, mes)
-    p = base.linha(con, "ponte_receita", mes=mes)
-    return p | {"efeito_data": p["financeiro"] - p["financeiro_pela_compra"]}
+    ponte = banco.linha(con, "ponte_receita", mes=mes)
+    return ponte | {"efeito_data": ponte["financeiro"] - ponte["financeiro_pela_compra"]}
 
 
-def componentes(p: dict) -> list[tuple[str, float]]:
-    return [(nome, sinal * p[chave]) for nome, chave, sinal in COMPONENTES_RECEITA]
+def componentes(ponte: dict) -> list[tuple[str, float]]:
+    return [(nome, sinal * ponte[chave]) for nome, chave, sinal in COMPONENTES_RECEITA]
 
 
-def fecha_receita(p: dict) -> bool:
-    return abs(p["vendas"] + sum(v for _, v in componentes(p)) - p["financeiro"]) < TOLERANCIA_REAIS
+def fecha_receita(ponte: dict) -> bool:
+    explicado = ponte["vendas"] + sum(valor for _, valor in componentes(ponte))
+    return abs(explicado - ponte["financeiro"]) < TOLERANCIA_REAIS
 
 
 def ponte_lojistas(con: duckdb.DuckDBPyConnection) -> dict:
-    return base.linha(con, "ponte_lojistas")
+    return banco.linha(con, "ponte_lojistas")
 
 
 def ponte_lojistas_mes(con: duckdb.DuckDBPyConnection, mes: str) -> dict:
     exigir_mes_com_dados(con, mes)
-    return base.linha(con, "ponte_lojistas_mes", mes=mes)
+    return banco.linha(con, "ponte_lojistas_mes", mes=mes)
 
 
-def fecha_lojistas(p: dict) -> bool:
-    vendas = p["marketing"] - p["contato_fechou_em_outro"] + p["fechou_contato_em_outro"]
-    operacao = (
-        p["vendas"]
-        - p["fechou_nunca_vendeu"]
-        - p["fechou_vendeu_depois"]
-        + p["fechou_antes_vendeu_no_mes"]
+def fecha_lojistas(ponte: dict) -> bool:
+    vendas = (
+        ponte["marketing"] - ponte["contato_fechou_em_outro"] + ponte["fechou_contato_em_outro"]
     )
-    return (vendas, operacao) == (p["vendas"], p["operacao"])
+    operacao = (
+        ponte["vendas"]
+        - ponte["fechou_nunca_vendeu"]
+        - ponte["fechou_vendeu_depois"]
+        + ponte["fechou_antes_vendeu_no_mes"]
+    )
+    return (vendas, operacao) == (ponte["vendas"], ponte["operacao"])
 
 
 def ponte_clientes(con: duckdb.DuckDBPyConnection) -> dict:
-    return base.linha(con, "ponte_clientes")
+    return banco.linha(con, "ponte_clientes")
 
 
 def camada_unica(con: duckdb.DuckDBPyConnection, mes: str) -> dict:
     exigir_mes_com_dados(con, mes)
-    return base.linha(con, "camada_unica", mes=mes)
+    return banco.linha(con, "camada_unica", mes=mes)
