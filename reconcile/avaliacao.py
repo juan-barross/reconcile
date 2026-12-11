@@ -60,10 +60,10 @@ def consistente(valor: float | None, esperado: float) -> bool:
 
 
 def avaliar(
-    db_path: Path, perguntas: list[dict], versoes=(Versao.A, Versao.B), cliente=None
+    db_path: Path, perguntas: list[dict], versoes=(Versao.A, Versao.B), modelo=None
 ) -> dict:
     return {
-        v: [(p, perguntar(p["pergunta"], v, db_path, cliente)) for p in perguntas] for v in versoes
+        v: [(p, perguntar(p["pergunta"], v, db_path, modelo)) for p in perguntas] for v in versoes
     }
 
 
@@ -112,5 +112,5 @@ def para_markdown(resultados: dict, modelo: str, saida: Path) -> Path:
     )
 
 
-def gerar_relatorio(db_path: Path, saida: Path, cliente=None) -> Path:
-    return para_markdown(avaliar(db_path, carregar_perguntas(), cliente=cliente), MODELO, saida)
+def gerar_relatorio(db_path: Path, saida: Path, modelo=None) -> Path:
+    return para_markdown(avaliar(db_path, carregar_perguntas(), modelo=modelo), MODELO, saida)

@@ -79,7 +79,7 @@ uv run reconcile tudo
 | `painel`, `metricas` | as métricas do contrato pelos marts e pelo MetricFlow |
 | `quebrar` | reintroduz cada divergência numa cópia e mostra o teste que a pega |
 | `crescimento` | valor por lead e ativação por canal |
-| `perguntar`, `avaliar` | o agente; são os únicos que pedem chave (`ANTHROPIC_API_KEY` ou `OPENROUTER_API_KEY`) |
+| `perguntar`, `avaliar` | o agente (LangChain com `ChatOpenAI` pela OpenRouter); são os únicos que pedem chave (`OPENROUTER_API_KEY`) |
 
 ## Como funciona
 

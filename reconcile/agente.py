@@ -6,15 +6,18 @@ from enum import StrEnum
 from pathlib import Path
 
 import duckdb
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langchain_core.tools import StructuredTool
+from pydantic import BaseModel, Field
 
 from reconcile import banco
 from reconcile.pontes import camada_unica
 from reconcile.semantica import CATALOGO
 
 OPENROUTER = os.environ.get("OPENROUTER_API_KEY")
-MODELO = os.environ.get(
-    "RECONCILE_MODELO", "anthropic/claude-opus-5.5" if OPENROUTER else "claude-opus-5-5"
-)
+MODELO = os.environ.get("RECONCILE_MODELO", "anthropic/claude-opus-5.5")
+OPENROUTER_URL = "https://openrouter.ai/api/v1"
+MOTIVOS = {"stop": "end_turn", "tool_calls": "tool_use", "length": "max_tokens"}
 MAX_VOLTAS = 8
 MAX_LINHAS = 50
 AJUSTES_DA_CONEXAO = (
@@ -39,36 +42,27 @@ SISTEMA = (
 
 DEFINICOES = {metrica["nome"]: metrica["definicao"] for metrica in CATALOGO}
 
-FERRAMENTAS = {
-    Versao.A: {
-        "name": "sql",
-        "description": "Executa uma consulta SQL (DuckDB) de leitura nas tabelas do esquema raw, "
-        "que guardam os CSVs da Olist como texto: raw.orders, raw.order_items, "
-        "raw.order_payments, raw.customers, raw.sellers, raw.products, raw.order_reviews, "
-        "raw.marketing_qualified_leads, raw.closed_deals.",
-        "input_schema": {
-            "type": "object",
-            "properties": {"consulta": {"type": "string"}},
-            "required": ["consulta"],
-            "additionalProperties": False,
-        },
-    },
-    Versao.B: {
-        "name": "metrica",
-        "description": "Devolve o valor oficial de uma métrica do contrato num mês. Métricas: "
-        + "; ".join(f"{metrica}: {definicao}" for metrica, definicao in DEFINICOES.items())
-        + ".",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "metrica": {"type": "string", "enum": list(DEFINICOES)},
-                "mes": {"type": "string", "pattern": "^\\d{4}-\\d{2}$"},
-            },
-            "required": ["metrica", "mes"],
-            "additionalProperties": False,
-        },
-    },
+DESCRICOES = {
+    Versao.A: "Executa uma consulta SQL (DuckDB) de leitura nas tabelas do esquema raw, "
+    "que guardam os CSVs da Olist como texto: raw.orders, raw.order_items, "
+    "raw.order_payments, raw.customers, raw.sellers, raw.products, raw.order_reviews, "
+    "raw.marketing_qualified_leads, raw.closed_deals.",
+    Versao.B: "Devolve o valor oficial de uma métrica do contrato num mês. Métricas: "
+    + "; ".join(f"{metrica}: {definicao}" for metrica, definicao in DEFINICOES.items())
+    + ".",
 }
+
+
+class ConsultaSql(BaseModel):
+    consulta: str
+
+
+class PedidoDeMetrica(BaseModel):
+    metrica: str = Field(description="Uma destas: " + ", ".join(DEFINICOES) + ".")
+    mes: str = Field(description="Mês no formato AAAA-MM.")
+
+
+FERRAMENTAS = {Versao.A: ("sql", ConsultaSql), Versao.B: ("metrica", PedidoDeMetrica)}
 
 
 @dataclass(frozen=True)
@@ -132,58 +126,58 @@ def executar(versao: Versao, entrada: dict, db_path: Path) -> str:
         return responder(con, entrada)
 
 
-def _cliente():
-    import anthropic
-
-    if OPENROUTER:
-        return anthropic.Anthropic(base_url="https://openrouter.ai/api", auth_token=OPENROUTER)
-    return anthropic.Anthropic()
-
-
-def _resultados_das_ferramentas(blocos, versao: Versao, db_path: Path) -> list[dict]:
-    return [
-        {
-            "type": "tool_result",
-            "tool_use_id": bloco.id,
-            "content": executar(versao, bloco.input, db_path),
-        }
-        for bloco in blocos
-        if bloco.type == "tool_use"
-    ]
+def ferramenta(versao: Versao, db_path: Path) -> StructuredTool:
+    nome, esquema = FERRAMENTAS[versao]
+    return StructuredTool.from_function(
+        func=lambda **entrada: executar(versao, entrada, db_path),
+        name=nome,
+        description=DESCRICOES[versao],
+        args_schema=esquema,
+    )
 
 
-def _resposta(mensagem, tokens_entrada: int, tokens_saida: int) -> Resposta:
-    texto = "".join(bloco.text for bloco in mensagem.content if bloco.type == "text")
-    valor = extrair_valor(texto) if mensagem.stop_reason == "end_turn" else None
-    return Resposta(texto, valor, tokens_entrada, tokens_saida, mensagem.stop_reason)
+def _modelo():
+    from langchain_openai import ChatOpenAI
+
+    return ChatOpenAI(
+        model=MODELO,
+        base_url=OPENROUTER_URL,
+        api_key=OPENROUTER,
+        max_tokens=4096,
+        extra_body={"reasoning": {"effort": "low"}},
+    )
 
 
-def perguntar(pergunta: str, versao: Versao, db_path: Path, cliente=None) -> Resposta:
-    cliente = cliente or _cliente()
-    mensagens = [{"role": "user", "content": pergunta}]
+def motivo_da_parada(mensagem: AIMessage) -> str:
+    motivo = mensagem.response_metadata.get("finish_reason", "")
+    return MOTIVOS.get(motivo, motivo)
+
+
+def _resposta(mensagem: AIMessage, tokens_entrada: int, tokens_saida: int) -> Resposta:
+    motivo = motivo_da_parada(mensagem)
+    valor = extrair_valor(mensagem.text) if motivo == "end_turn" else None
+    return Resposta(mensagem.text, valor, tokens_entrada, tokens_saida, motivo)
+
+
+def perguntar(pergunta: str, versao: Versao, db_path: Path, modelo=None) -> Resposta:
+    ferramenta_da_versao = ferramenta(versao, db_path)
+    chat = (modelo or _modelo()).bind_tools([ferramenta_da_versao])
+    mensagens = [SystemMessage(SISTEMA), HumanMessage(pergunta)]
     entrada = saida = 0
     ultimo_erro = None
     for _ in range(MAX_VOLTAS):
-        mensagem = cliente.messages.create(
-            model=MODELO,
-            max_tokens=4096,
-            system=SISTEMA,
-            tools=[FERRAMENTAS[versao]],
-            messages=mensagens,
-            output_config={"effort": "low"},
-        )
-        entrada, saida = entrada + mensagem.usage.input_tokens, saida + mensagem.usage.output_tokens
-        if mensagem.stop_reason != "tool_use":
+        mensagem = chat.invoke(mensagens)
+        uso = mensagem.usage_metadata or {}
+        entrada += uso.get("input_tokens", 0)
+        saida += uso.get("output_tokens", 0)
+        if motivo_da_parada(mensagem) != "tool_use":
             return _resposta(mensagem, entrada, saida)
-        resultados = _resultados_das_ferramentas(mensagem.content, versao, db_path)
-        erros = [
-            resultado["content"]
-            for resultado in resultados
-            if resultado["content"].startswith(PREFIXO_ERRO)
-        ]
-        ultimo_erro = erros[-1] if erros else ultimo_erro
-        mensagens.append({"role": "assistant", "content": mensagem.content})
-        mensagens.append({"role": "user", "content": resultados})
+        mensagens.append(mensagem)
+        for chamada in mensagem.tool_calls:
+            resultado = ferramenta_da_versao.invoke(chamada)
+            mensagens.append(resultado)
+            if resultado.content.startswith(PREFIXO_ERRO):
+                ultimo_erro = resultado.content
     motivo = f" (último erro: {ultimo_erro})" if ultimo_erro else ""
     texto = f"o agente não concluiu em {MAX_VOLTAS} voltas: {pergunta}{motivo}"
     return Resposta(texto, None, entrada, saida, "max_voltas")
