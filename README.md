@@ -3,9 +3,7 @@
 [![CI](https://github.com/juan-barross/reconcile/actions/workflows/ci.yml/badge.svg)](https://github.com/juan-barross/reconcile/actions/workflows/ci.yml)
 [![Resultado no dado real](https://github.com/juan-barross/reconcile/actions/workflows/resultado.yml/badge.svg)](https://github.com/juan-barross/reconcile/actions/workflows/resultado.yml)
 
-Marketing, vendas, financeiro e operação da Olist respondem à mesma pergunta com números diferentes. Este projeto reproduz a divergência com os dados reais da Olist, mede cada causa, monta uma camada única de métricas em dbt e MetricFlow e mostra que os testes pegam a divergência quando ela volta.
-
-Março de 2018, "quantos lojistas conquistamos?":
+Na Olist, marketing, vendas e operação dão três respostas diferentes para "quantos lojistas conquistamos em março de 2018?": 167, 147 e 25. O Reconcile mede de onde vem cada diferença com os dados reais da Olist, junta as regras numa camada única de métricas em dbt e MetricFlow e mostra que os testes pegam a divergência quando ela volta. Um agente de IA que consulta essa camada acertou 48 de 48 perguntas de negócio; escrevendo SQL direto no dado bruto, acertou 25.
 
 | marketing | vendas | operação | camada única |
 |---:|---:|---:|---:|
@@ -13,7 +11,15 @@ Março de 2018, "quantos lojistas conquistamos?":
 
 ![Lojistas conquistados por mês, segundo cada área](docs/img/painel_lojistas.png)
 
-Marketing conta pela data do primeiro contato, vendas pela do contrato e operação pela primeira venda. A camada única dá um nome a cada número e registra a regra de data no [contrato de métricas](docs/contrato_de_metricas.md).
+Marketing conta pela data do primeiro contato, vendas pela do contrato e operação pela primeira venda. Nenhuma está errada: cada uma responde a uma pergunta diferente com o mesmo nome. A camada única dá um nome a cada número e registra a regra de data no [contrato de métricas](docs/contrato_de_metricas.md).
+
+## O que o projeto faz
+
+1. **Audita a origem.** Checa chaves, órfãos e datas dos 11 CSVs da Olist antes de qualquer conta ([auditoria](docs/auditoria.md)).
+2. **Explica cada diferença.** Monta a ponte entre as áreas: cada lojista e cada centavo de diferença tem uma causa com nome e tamanho ([a reunião](docs/a_reuniao.md), [veredito](docs/veredito.md)).
+3. **Cria a camada única.** Oito métricas oficiais em dbt e MetricFlow, com contrato de modelo em todo mart e um teste que confere que os dois caminhos dão o mesmo número ([painel](docs/painel.md)).
+4. **Quebra de propósito.** Reintroduz cinco divergências numa cópia do banco e mostra qual teste pega cada uma ([quebras](docs/o_dia_que_mexeram_na_origem.md)).
+5. **Testa um agente de IA.** As mesmas 48 perguntas a um agente com e sem a camada única ([agente](docs/agente.md)).
 
 ## Ver o resultado
 
