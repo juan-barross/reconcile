@@ -82,6 +82,13 @@ def test_custo_reconhece_o_nome_do_modelo_nos_dois_provedores(modelo):
     assert avaliacao._resumo(Versao.B, respostas, modelo)[-1] == "US$ 4,00"
 
 
+def test_modelo_gratuito_custa_zero():
+    respostas = [
+        ({"metrica": "leads", "esperado": 1}, agente.Resposta("", 1, 1_000_000, 0, "end_turn"))
+    ]
+    assert avaliacao._resumo(Versao.B, respostas, "x/y:free")[-1] == "US$ 0,00"
+
+
 def test_falhas_viram_texto_da_tabela():
     assert quebras._falhas([]) == "nenhum"
     assert quebras._falhas([("a", 1), ("b", 5)]) == "`a` (1 linha)<br>`b` (5 linhas)"

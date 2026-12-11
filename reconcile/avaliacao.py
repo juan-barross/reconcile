@@ -73,6 +73,8 @@ def acertos(respostas: list, metrica: str | None = None) -> tuple[int, int]:
 
 
 def _custo(modelo: str, entrada: int, saida: int) -> str:
+    if modelo.endswith(":free"):
+        return "US$ 0,00"
     nome = modelo.removeprefix("anthropic/").replace(".", "-")
     if nome not in PRECO_POR_MILHAO:
         return formato.TRACO
